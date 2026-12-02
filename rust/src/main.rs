@@ -12,6 +12,8 @@ mod unix_host;
 mod dock;
 #[cfg(any(windows, target_os = "linux"))]
 mod display;
+#[cfg(target_os = "linux")]
+mod linux_output;
 
 const RELEASES_URL: &str = "https://github.com/bitwraith21/station-pilot/releases/latest";
 

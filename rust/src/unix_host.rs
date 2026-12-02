@@ -12,6 +12,8 @@ use std::{
     process::Command,
     time::UNIX_EPOCH,
 };
+#[cfg(target_os = "linux")]
+use std::io::{Read, Seek, SeekFrom};
 use tauri::{Manager, State, WebviewUrl, WebviewWindowBuilder};
 #[cfg(target_os = "macos")]
 use tauri::{DragDropEvent, WindowEvent};
@@ -165,13 +167,8 @@ async fn inspect_link(library: State<'_, Library>, key: String, parts: Vec<Strin
     describe(&key, parts, &path).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
-async fn read_music(
-    library: State<'_, Library>,
-    key: String,
-    parts: Vec<String>,
-) -> Result<tauri::ipc::Response, String> {
-    let path = library.resolve(&key, &parts).map_err(|e| e.to_string())?;
+fn resolve_audio(library: &Library, key: &str, parts: &[String]) -> Result<PathBuf, String> {
+    let path = library.resolve(key, parts).map_err(|error| error.to_string())?;
     let ext = path
         .extension()
         .and_then(|s| s.to_str())
@@ -183,11 +180,42 @@ async fn read_music(
     ) {
         return Err("Unsupported audio file".into());
     }
-    fs::read(path)
+    Ok(path)
+}
+
+#[tauri::command]
+async fn read_music(
+    library: State<'_, Library>,
+    key: String,
+    parts: Vec<String>,
+) -> Result<tauri::ipc::Response, String> {
+    fs::read(resolve_audio(&library, &key, &parts)?)
         .map(tauri::ipc::Response::new)
         .map_err(|e| e.to_string())
 }
 
+#[cfg(target_os = "linux")]
+#[tauri::command]
+async fn read_music_range(
+    library: State<'_, Library>,
+    key: String,
+    parts: Vec<String>,
+    offset: u64,
+    length: usize,
+) -> Result<tauri::ipc::Response, String> {
+    if length == 0 || length > 512 * 1024 {
+        return Err("Audio read exceeds the supported chunk size".into());
+    }
+    let path = resolve_audio(&library, &key, &parts)?;
+    let read = || -> io::Result<Vec<u8>> {
+        let mut file = fs::File::open(path)?;
+        file.seek(SeekFrom::Start(offset))?;
+        let mut data = vec![0; length];
+        file.read_exact(&mut data)?;
+        Ok(data)
+    };
+    read().map(tauri::ipc::Response::new).map_err(|error| error.to_string())
+}
 #[tauri::command]
 async fn save_export(filename: String, contents: String, reveal: Option<bool>) -> Result<bool, String> {
     if Path::new(&filename).file_name().and_then(|s| s.to_str()) != Some(filename.as_str())
@@ -342,13 +370,17 @@ pub fn main() {
     let builder = tauri::Builder::default()
         .manage(Library::open(bookmarks).expect("Could not open music links"));
     #[cfg(target_os = "linux")]
-    let builder = builder.manage(display);
+    let builder = builder.manage(display).manage(crate::linux_output::AudioSession::new());
     builder
         .invoke_handler(tauri::generate_handler![
             pick_sources, list_children, read_music, inspect_link, save_export, donate,
             open_releases, crate::dock::dock_command,
             #[cfg(target_os = "linux")]
             set_hardware_acceleration,
+            #[cfg(target_os = "linux")]
+            read_music_range,
+            #[cfg(target_os = "linux")]
+            crate::linux_output::use_linux_default,
         ])
         .setup(move |app| {
             let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))

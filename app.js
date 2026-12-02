@@ -361,7 +361,8 @@ function scanDurations() {
 }
 
 function runDurationScan() {
-  while (durationWorkers < 3 && durationTasks.length) {
+  const workers = window.stationPilotLinux ? 1 : 3;
+  while (durationWorkers < workers && durationTasks.length) {
     const track = durationTasks.shift();
     if (tracks.get(track.id) !== track || Number.isFinite(track.duration) || probedDurations.has(track)) continue;
     probedDurations.add(track);
@@ -1328,6 +1329,60 @@ function requestWindowsSetting(command, values) {
   });
 }
 
+function bindLinuxOutputTools() {
+  if (!window.stationPilotLinux || dockPath) return;
+  const dialog = $("settings-dialog");
+  const test = $("test-output");
+  const route = $("use-linux-default");
+  const status = $("linux-output-status");
+  $("linux-output-tools").hidden = false;
+  const showStatus = message => {
+    status.textContent = message;
+    status.hidden = !message;
+  };
+  dialog.addEventListener("close", () => {
+    engine.cancelOutputTest();
+    showStatus("");
+  });
+  test.addEventListener("click", async () => {
+    test.disabled = route.disabled = true;
+    showStatus("Playing a short test tone…");
+    try {
+      const signal = await engine.testOutput();
+      if (dialog.open) {
+        if (signal === null) showStatus("Output test canceled.");
+        else showStatus(signal
+          ? "Test tone generated. If you heard silence, try Use Linux default or check Station Pilot in Linux Sound."
+          : "The output meter stayed silent. Check the Master level and try again.");
+      }
+    } catch (error) {
+      if (dialog.open) showStatus(error.message || String(error));
+    } finally {
+      test.disabled = route.disabled = false;
+    }
+  });
+  route.addEventListener("click", async () => {
+    test.disabled = route.disabled = true;
+    showStatus("Switching to the Linux default output…");
+    try {
+      await withTimeout(engine.routeOutput(""), 4000, "Could not switch the program output.");
+      state.settings.sinkId = "";
+      save();
+      refreshOutputs("");
+      const result = await withTimeout(desktopInvoke("use_linux_default"), 6000, "The Linux sound server did not respond.");
+      if (!dialog.open) return;
+      if (!result.streams) showStatus("Start playback or run Test output first. For ALSA playback, choose the output in your system sound settings.");
+      else if (result.moved < result.streams) showStatus("Some playback streams could not be moved. Check the default device in Linux Sound, then try again.");
+      else if (result.muted) showStatus("Switched to the Linux default. A Station Pilot stream is muted in Linux Sound.");
+      else showStatus("Station Pilot is routed to the Linux default output.");
+    } catch (error) {
+      if (dialog.open) showStatus(error.message || String(error));
+    } finally {
+      test.disabled = route.disabled = false;
+    }
+  });
+}
+
 function bindHardwareAcceleration() {
   const startup = window.stationPilotHardwareAcceleration;
   if (dockPath || typeof startup !== "boolean") return;
@@ -1868,6 +1923,7 @@ function bind() {
   $("windows-volume-mixer").hidden = !windowsBridge;
   $("windows-volume-mixer").addEventListener("click", () => windowsBridge?.postMessage("open-volume-mixer"));
   bindWindowsAudioAccess();
+  bindLinuxOutputTools();
   $("choose-output").hidden = !navigator.mediaDevices?.selectAudioOutput;
   $("choose-output").addEventListener("click", async () => {
     try {

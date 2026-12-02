@@ -85,19 +85,23 @@ class LocalStore {
     });
   }
 
-  async readAudio(track) {
+  async audioHandle(track) {
+    if (track.source.handle) return sourceHandle(track.source);
+    let directory = await sourceHandle(this.folders.get(track.source.folderId));
+    if (!directory) throw new DOMException("The music location is missing.", "NotFoundError");
+    const segments = track.source.path;
+    if (directory.nativeLink) {
+      return unixHandle({ ...directory.nativeLink, parts: [...directory.nativeLink.parts, ...segments], kind: "file", name: track.fileName, modified: track.modified });
+    }
+    for (const name of segments.slice(0, -1)) directory = await directory.getDirectoryHandle(name);
+    return directory.getFileHandle(segments.at(-1));
+  }
+
+  async readAudio(track, options) {
     if (!track.source) return this.read("media", track.id);
     try {
-      if (track.source.handle) return await (await sourceHandle(track.source)).getFile();
-      let directory = await sourceHandle(this.folders.get(track.source.folderId));
-      if (!directory) throw new DOMException("The music location is missing.", "NotFoundError");
-      const segments = track.source.path;
-      if (directory.nativeLink) {
-        return await unixHandle({ ...directory.nativeLink, parts: [...directory.nativeLink.parts, ...segments], kind: "file", name: track.fileName, modified: track.modified }).getFile();
-      }
-      for (const name of segments.slice(0, -1)) directory = await directory.getDirectoryHandle(name);
-      const file = await directory.getFileHandle(segments.at(-1));
-      return await file.getFile();
+      const file = await this.audioHandle(track);
+      return await (file.nativeLink ? file.getFile(options) : file.getFile());
     } catch (error) {
       if (error.name === "NotAllowedError" || error.name === "SecurityError") {
         throw new DOMException("Reconnect the original music source.", "SourceAccessError");

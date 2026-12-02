@@ -17,6 +17,34 @@ function workstationId() {
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
 }
 
+async function readLinuxAudioChunks(args, start, end, signal) {
+  const blocks = [];
+  const blockSize = 512 * 1024;
+  for (let offset = start; offset < end; offset += blockSize) {
+    if (signal?.aborted) throw new DOMException("Audio load canceled.", "AbortError");
+    const length = Math.min(blockSize, end - offset);
+    const data = await desktopInvoke("read_music_range", { ...args, offset, length });
+    blocks.push(new Uint8Array(data));
+  }
+  if (signal?.aborted) throw new DOMException("Audio load canceled.", "AbortError");
+  return blocks;
+}
+
+function linuxCoverSource(args, start, end) {
+  const size = end - start;
+  return {
+    size,
+    slice(from, to = size) {
+      const offset = Math.min(size, Math.max(0, from));
+      return linuxCoverSource(args, start + offset, start + Math.max(offset, Math.min(size, to)));
+    },
+    async arrayBuffer() {
+      const blocks = await readLinuxAudioChunks(args, start, end);
+      return new Blob(blocks).arrayBuffer();
+    }
+  };
+}
+
 function unixHandle(link) {
   const args = { key: link.key, parts: link.parts };
   return {
@@ -27,12 +55,23 @@ function unixHandle(link) {
       const children = dockPath ? await dockFetch("children", args) : await desktopInvoke("list_children", args);
       for (const child of children) yield unixHandle(child);
     },
-    async getFile() {
+    async getFile({ signal, ranges } = {}) {
       try {
-        const bytes = dockPath ? await dockFetch("audio", args) : await desktopInvoke("read_music", args);
         const mime = { mp3: "audio/mpeg", flac: "audio/flac", wav: "audio/wav", ogg: "audio/ogg", opus: "audio/ogg", m4a: "audio/mp4", aac: "audio/aac", aiff: "audio/aiff" };
-        return new File([new Uint8Array(bytes)], link.name, { lastModified: link.modified, type: mime[link.name.split(".").pop().toLowerCase()] || "" });
-      } catch (error) { throw new DOMException(String(error), "NotFoundError"); }
+        const type = mime[link.name.split(".").pop().toLowerCase()] || "";
+        if (window.stationPilotLinux && !dockPath) {
+          const file = await desktopInvoke("inspect_link", args);
+          if (file.kind !== "file") throw new Error("The linked audio is unavailable.");
+          if (ranges) return linuxCoverSource(args, 0, file.size);
+          const blocks = await readLinuxAudioChunks(args, 0, file.size, signal);
+          return new File(blocks, file.name, { lastModified: file.modified, type });
+        }
+        const bytes = dockPath ? await dockFetch("audio", args) : await desktopInvoke("read_music", args);
+        return new File([new Uint8Array(bytes)], link.name, { lastModified: link.modified, type });
+      } catch (error) {
+        if (error?.name === "AbortError") throw error;
+        throw new DOMException(String(error), "NotFoundError");
+      }
     }
   };
 }

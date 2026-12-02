@@ -22,6 +22,7 @@ class ProgramWaveform {
     if (!track) return;
     const source = { peaks: null, history: new Map(), revision: 0 };
     this.source = source;
+    if (window.stationPilotLinux) return;
     // Rapid cue changes share one decoder. Skip superseded requests before reading any audio.
     source.decoded = this.analysis.then(() => this.engine.decodeTrack(track, () => this.source === source)).catch(() => null);
     this.analysis = source.decoded.then(async buffer => {

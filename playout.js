@@ -43,7 +43,7 @@ class Deck {
   constructor(engine, name) {
     this.name = name;
     this.audio = new Audio();
-    this.audio.preload = "auto";
+    this.audio.preload = window.stationPilotLinux ? "metadata" : "auto";
     this.audio.addEventListener("ended", () => {
       if (this.audio.ended) engine.ended(this);
     });
@@ -76,7 +76,8 @@ class Deck {
     this.clear();
     this.entry = entry;
     if (entry.trimDb) this.applyTrim(true);
-    this.ready = store.readAudio(entry.track).then(blob => {
+    if (window.stationPilotLinux) this.loadController = new AbortController();
+    this.ready = store.readAudio(entry.track, { signal: this.loadController?.signal }).then(blob => {
       if (this.entry !== entry) return;
       if (!blob) throw new Error("The stored audio file could not be found.");
       this.url = URL.createObjectURL(blob);
@@ -86,6 +87,8 @@ class Deck {
   }
 
   clear() {
+    this.loadController?.abort();
+    this.loadController = null;
     this.entry = null;
     this.audio.pause();
     this.mediaGate.gain.cancelScheduledValues(0);
@@ -261,6 +264,64 @@ class Playout {
     if (this.context.sinkId !== id) await this.context.setSinkId(id);
   }
 
+  async testOutput() {
+    if (this.outputTest || this.starting || this.pending || this.scratch ||
+        [this.current, this.secondary, this.outgoing].some(deck => deck && !deck.audio.paused)) {
+      throw new Error("Pause playout before testing the output.");
+    }
+    if (!this.callbacks.settings().gain) throw new Error("Raise the Master level before testing.");
+    const test = { stop: null };
+    this.outputTest = test;
+    try {
+      this.initialize();
+      await withTimeout(Promise.all([
+        this.context.resume(), this.routeOutput(this.callbacks.settings().sinkId), this.safetyReady
+      ]), 3500, "The audio engine did not start. Check the Linux sound device and try again.");
+      if (this.outputTest !== test) return null;
+
+      const tone = this.context.createOscillator();
+      const envelope = this.context.createGain();
+      const start = this.context.currentTime;
+      const end = start + 1.5;
+      tone.frequency.value = 440;
+      envelope.gain.setValueAtTime(0, start);
+      envelope.gain.linearRampToValueAtTime(0.1, start + 0.06);
+      envelope.gain.setValueAtTime(0.1, end - 0.06);
+      envelope.gain.linearRampToValueAtTime(0, end);
+      tone.connect(envelope).connect(this.mix);
+      const finished = new Promise(resolve => {
+        tone.onended = resolve;
+        test.stop = () => {
+          tone.onended = null;
+          tone.disconnect();
+          envelope.disconnect();
+          tone.stop();
+          resolve();
+        };
+      });
+      tone.start(start);
+      tone.stop(end);
+      let signal = false;
+      const sampling = setInterval(() => {
+        signal ||= this.levels().some(level => level.db > -100);
+      }, 100);
+      try {
+        await withTimeout(finished, 2500, "The audio engine stalled during the test.");
+        return this.outputTest === test ? signal : null;
+      } finally {
+        clearInterval(sampling);
+      }
+    } finally {
+      if (this.outputTest === test) this.cancelOutputTest();
+    }
+  }
+
+  cancelOutputTest() {
+    const test = this.outputTest;
+    this.outputTest = null;
+    test?.stop?.();
+  }
+
   setKeyLock(deck) {
     const lock = this.callbacks.settings().keyLock;
     deck.audio.preservesPitch = lock;
@@ -327,10 +388,11 @@ class Playout {
 
   prepare() {
     if (!this.decks || this.pending) return;
+    const preload = !window.stationPilotLinux || this.current || this.secondary;
     for (const deck of this.decks) {
       if (this.loaded(deck.name)) continue;
       const head = this.callbacks.peek(false);
-      const entry = this.cues.get(deck.name) || (deck === this.availableDeck() && !head?.stop ? head : null);
+      const entry = preload ? this.cues.get(deck.name) || (deck === this.availableDeck() && !head?.stop ? head : null) : null;
       if (entry?.id === deck.entry?.id) continue;
       if (entry) deck.load(entry, this.store);
       else deck.clear();
@@ -356,6 +418,7 @@ class Playout {
       this.setGain(this.current, 1);
     }
     if (deck.audio.paused) {
+      this.cancelOutputTest();
       try {
         await this.context.resume();
         if (this.loaded(deck.name) === deck) {
@@ -401,6 +464,7 @@ class Playout {
     const next = nextEntry(true);
     if (!next || (!manual && this.cues.size && !next.stop)) return;
     if (next.stop) return this.reachStop(next, this.programName);
+    this.cancelOutputTest();
     const starting = { name };
     this.starting = starting;
     this.callbacks.changed();
@@ -408,9 +472,12 @@ class Playout {
     this.armed = true;
     try {
       this.initialize();
-      const wake = manual ? this.context.resume() : Promise.resolve();
-      await this.routeOutput(this.callbacks.settings().sinkId);
-      await Promise.all([withTimeout(wake, 2500, "Press Play to start audio playback."), this.safetyReady]);
+      const wake = manual
+        ? withTimeout(this.context.resume(), 2500, "Press Play to start audio playback.")
+        : Promise.resolve();
+      await withTimeout(Promise.all([
+        wake, this.routeOutput(this.callbacks.settings().sinkId), this.safetyReady
+      ]), START_TIMEOUT, "The audio output did not start. Check Output settings and try again.");
     } catch (error) {
       if (this.starting !== starting) return;
       this.starting = null;
@@ -500,7 +567,7 @@ class Playout {
       this.callbacks.report("Playing " + entry.track.title + ".");
       this.prepare();
       this.callbacks.changed();
-      if (this.callbacks.settings().showWaveforms) this.prepareScratchClip(deck).catch(() => {});
+      if (this.waveforms[deck.name].source?.decoded) this.prepareScratchClip(deck).catch(() => {});
       return;
     }
     if (this.current?.audio.ended) this.stopDeck(this.current.name, "Completed", false);
@@ -562,6 +629,7 @@ class Playout {
   }
 
   stop() {
+    this.cancelOutputTest();
     this.armed = false;
     this.starting = null;
     if (this.pending) {
@@ -664,6 +732,7 @@ class Playout {
   async beginScratch(name = this.programName) {
     const deck = this.loaded(name);
     if (!deck || deck === this.outgoing || this.pending || this.scratch) return;
+    this.cancelOutputTest();
     const gesture = { deck, offset: 0, position: deck.audio.currentTime, node: null };
     this.scratch = gesture;
     const [clip] = await Promise.all([this.prepareScratchClip(deck), this.context.resume()]);

@@ -37,7 +37,7 @@ Download the Linux x64 AppImage from the release that provides it. Make it execu
 The **Compact AppImage** uses the system WebKitGTK and GStreamer packages. On Zorin OS or Ubuntu, install the runtime dependencies once before using it.
 
 ```sh
-sudo apt install libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3 gstreamer1.0-alsa gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav
+sudo apt install libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3 gstreamer1.0-alsa gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav pulseaudio-utils
 ```
 
 ### Debian package
@@ -49,6 +49,8 @@ On 64-bit Debian-based systems such as Zorin OS or Ubuntu, install the downloade
 APT installs the runtime libraries and adds Station Pilot to the application menu. Use `sudo apt remove station-pilot` to remove the package and keep your per-user library and settings.
 
 If you installed with `install.sh`, use its uninstall shortcut and choose to keep your data before switching to the Debian package.
+
+On Linux, pause playout and open **Output settings → Test output** to play a short tone through the program output. Choose **Use Linux default** to move Station Pilot’s playback streams to the default device on PulseAudio or PipeWire’s PulseAudio-compatible service. You can check the app’s volume and device in Linux Sound settings.
 
 ### Build and install from Git on macOS or Linux
 

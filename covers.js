@@ -214,7 +214,7 @@ async function embeddedCover(blob) {
 function coverFor(track) {
   if (!coverCache.has(track.id)) {
     if (coverCache.size >= 24) coverCache.delete(coverCache.keys().next().value);
-    coverCache.set(track.id, store.readAudio(track).then(embeddedCover).catch(() => {
+    coverCache.set(track.id, store.readAudio(track, { ranges: true }).then(embeddedCover).catch(() => {
       coverCache.delete(track.id);
       return null;
     }));

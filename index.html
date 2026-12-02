@@ -288,6 +288,11 @@
     <label>Audio output device <select name="sink" aria-label="Audio output device"><button type="button"><selectedcontent></selectedcontent></button><option value="">System default</option></select></label>
     <div class="device-tools"><button id="audio-access" type="button" hidden>Audio device access…</button><button id="refresh-outputs" type="button">Refresh outputs</button><button id="choose-output" type="button" hidden>Choose device</button><button id="windows-volume-mixer" type="button" hidden>Windows Volume Mixer</button></div>
     <p id="output-help" class="sub" role="status"></p>
+    <div id="linux-output-tools" class="device-tools" hidden>
+      <button id="test-output" type="button">Test output</button>
+      <button id="use-linux-default" type="button">Use Linux default</button>
+    </div>
+    <p id="linux-output-status" class="sub" role="status" hidden></p>
     <label>Program channels <select name="output"><button type="button"><selectedcontent></selectedcontent></button><option value="stereo">Stereo</option><option value="mono">Mono (dual mono)</option></select></label>
     <label>Transition overlap (seconds) <input name="fade" type="number" min="0" max="12" step="0.5" required></label>
     <label class="toggle"><input type="checkbox" name="rotation"> Use fallback rotation when the queue runs out</label>
