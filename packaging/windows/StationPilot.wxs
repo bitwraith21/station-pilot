@@ -18,6 +18,16 @@
     <CustomAction Id="LaunchStationPilot" FileKey="LauncherExe" ExeCommand="" Return="asyncNoWait" />
     <Binary Id="InstallerTasks" SourceFile="$(var.Bundle)\InstallerTasks.exe" />
     <CustomAction Id="CloseRunningPilot" BinaryKey="InstallerTasks" ExeCommand="[UILevel]" Execute="firstSequence" Return="check" />
+    <?if $(var.Compact) = yes ?>
+      <Property Id="WEBVIEW2_MACHINE_VERSION" Secure="yes">
+        <RegistrySearch Id="WebView2MachineVersion" Root="HKLM" Key="SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" Name="pv" Type="raw" Win64="no" />
+      </Property>
+      <Property Id="WEBVIEW2_USER_VERSION" Secure="yes">
+        <RegistrySearch Id="WebView2UserVersion" Root="HKCU" Key="Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" Name="pv" Type="raw" Win64="no" />
+      </Property>
+      <Binary Id="WebView2Bootstrapper" SourceFile="$(var.Bundle)\MicrosoftEdgeWebview2Setup.exe" />
+      <CustomAction Id="InstallWebView2" BinaryKey="WebView2Bootstrapper" ExeCommand="/silent /install" Execute="firstSequence" Return="check" />
+    <?endif?>
     <UI>
       <UIRef Id="WixUI_Common" />
       <DialogRef Id="ExitDialog" />
@@ -41,6 +51,12 @@
         <Show Dialog="ProgressDlg" Before="ExecuteAction">NOT Installed</Show>
         <Show Dialog="ExitDialog" OnExit="success">NOT Installed</Show>
         <Custom Action="CloseRunningPilot" After="ProgressDlg">NOT UPGRADINGPRODUCTCODE</Custom>
+        <?if $(var.Compact) = yes ?>
+          <Custom Action="InstallWebView2" Before="CloseRunningPilot"><![CDATA[
+            NOT Installed AND (NOT WEBVIEW2_MACHINE_VERSION OR WEBVIEW2_MACHINE_VERSION = "0.0.0.0")
+                          AND (NOT WEBVIEW2_USER_VERSION OR WEBVIEW2_USER_VERSION = "0.0.0.0")
+          ]]></Custom>
+        <?endif?>
       </InstallUISequence>
     </UI>
     <Directory Id="TARGETDIR" Name="SourceDir">
@@ -85,6 +101,12 @@
     <InstallExecuteSequence>
       <Custom Action="LaunchStationPilot" After="InstallFinalize">PILOTUPDATE = "1" AND NOT Installed</Custom>
       <Custom Action="CloseRunningPilot" Before="InstallValidate">NOT UPGRADINGPRODUCTCODE</Custom>
+      <?if $(var.Compact) = yes ?>
+        <Custom Action="InstallWebView2" Before="CloseRunningPilot"><![CDATA[
+          NOT Installed AND (NOT WEBVIEW2_MACHINE_VERSION OR WEBVIEW2_MACHINE_VERSION = "0.0.0.0")
+                        AND (NOT WEBVIEW2_USER_VERSION OR WEBVIEW2_USER_VERSION = "0.0.0.0")
+        ]]></Custom>
+      <?endif?>
       <Custom Action="PurgeStationPilotData" Before="InstallFinalize">Installed AND REMOVE="ALL" AND PURGEDATA="1" AND NOT UPGRADINGPRODUCTCODE</Custom>
     </InstallExecuteSequence>
   </Product>

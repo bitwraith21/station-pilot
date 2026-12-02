@@ -18,7 +18,7 @@ Station Pilot uses a Tauri 2 desktop window on Windows, macOS, and Linux. The Ru
 
 ### Windows
 
-Use the **Small MSI** on a 64-bit Windows 10 or 11 PC that already has Microsoft WebView2 Runtime. Use the **Offline MSI** to install with a bundled WebView2 runtime. Both open the same Station Pilot interface without a localhost server. If Station Pilot is running, setup asks before closing its window and stopping playout. Select **Launch Station Pilot** on the Finish screen to open it, or open it later from the Start menu.
+Use the **Small MSI** on a 64-bit Windows 10 or 11 PC. Setup checks for WebView2 and downloads Microsoft's Evergreen Runtime if the Windows account needs it. This download requires an internet connection. Use the **Offline MSI** to install with a bundled WebView2 runtime. If Station Pilot is running, setup asks before closing its window and stopping playout. Select **Launch Station Pilot** on the Finish screen to open it, or open it later from the Start menu.
 
 ### macOS and Linux
 

@@ -37,7 +37,7 @@ use windows::{
 
 const ORIGIN: &str = "http://127.0.0.1:8765/";
 #[cfg(not(feature = "offline"))]
-const PRODUCT: &str = "{784842DB-B5A8-4DD3-8FA5-B4199917E267}";
+const PRODUCT: &str = "{6DD588F0-F4C8-413E-94E9-2C4311D40F11}";
 #[cfg(feature = "offline")]
 const PRODUCT: &str = "{28A16A3D-B64D-4622-91C2-4706387C6AC3}";
 

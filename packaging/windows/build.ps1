@@ -19,8 +19,17 @@ $productCode = '{28A16A3D-B64D-4622-91C2-4706387C6AC3}'
 $config = @('--features', 'offline')
 if ($Compact) {
     $compactValue = 'yes'
-    $productCode = '{784842DB-B5A8-4DD3-8FA5-B4199917E267}'
+    $productCode = '{6DD588F0-F4C8-413E-94E9-2C4311D40F11}'
     $config = @()
+    $bootstrapper = Join-Path $build 'MicrosoftEdgeWebview2Setup.exe'
+    if (!(Test-Path -LiteralPath $bootstrapper -PathType Leaf)) {
+        Invoke-WebRequest -UseBasicParsing -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $bootstrapper -TimeoutSec 45
+    }
+    $signature = Get-AuthenticodeSignature -FilePath $bootstrapper
+    if ($signature.Status -ne 'Valid' -or
+        $signature.SignerCertificate.Subject -notmatch '(^|,\s*)CN=Microsoft Corporation(,|$)') {
+        throw 'The WebView2 bootstrapper signature did not verify as Microsoft.'
+    }
 } elseif (!$WebViewRuntime) {
     throw 'Pass -WebViewRuntime for the offline installer.'
 }
@@ -34,16 +43,16 @@ $targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Pa
 if ($LASTEXITCODE) { throw 'Rust launcher compilation failed.' }
 Copy-Item (Join-Path $targetDir 'release/station-pilot.exe') (Join-Path $build 'StationPilot.exe') -Force
 Copy-Item (Join-Path $PSScriptRoot 'StationPilot.ico') (Join-Path $build 'StationPilot.ico') -Force
-$loader = Get-ChildItem (Join-Path $targetDir 'release/build') -Recurse -Filter 'WebView2Loader.dll' |
-    Where-Object { $_.FullName -match '[\\/]webview2-com-sys(?:-|[\\/]).*[\\/]out[\\/]x64[\\/]WebView2Loader.dll$' } |
-    Select-Object -First 1
-if (!$loader) { throw 'The WebView2 loader was not produced by cargo.' }
-Copy-Item $loader.FullName (Join-Path $build 'WebView2Loader.dll') -Force
-
 $cargoMetadata = & $Cargo metadata --locked --format-version 1 --filter-platform x86_64-pc-windows-gnu --manifest-path $manifest
 if ($LASTEXITCODE) { throw 'Could not retrieve the Rust dependency licenses.' }
+$dependencies = ($cargoMetadata | ConvertFrom-Json).packages
+$loaderPackage = @($dependencies | Where-Object Name -eq 'webview2-com-sys')
+if ($loaderPackage.Count -ne 1) { throw 'Could not identify the locked WebView2 loader package.' }
+$loader = Join-Path (Split-Path $loaderPackage[0].manifest_path) 'x64/WebView2Loader.dll'
+Copy-Item -LiteralPath $loader -Destination (Join-Path $build 'WebView2Loader.dll') -Force
+
 $notices = [System.Text.StringBuilder]::new()
-foreach ($dependency in (($cargoMetadata | ConvertFrom-Json).packages | Sort-Object name, version)) {
+foreach ($dependency in ($dependencies | Sort-Object name, version)) {
     if (!$dependency.source) { continue }
     [void]$notices.AppendLine("=== $($dependency.name) $($dependency.version) [$($dependency.license)] ===")
     foreach ($notice in (Get-ChildItem (Split-Path $dependency.manifest_path) -File | Where-Object Name -Match '^(LICENSE|COPYING|NOTICE)([._-]|$)')) {
