@@ -34,6 +34,8 @@ h3 { font-size: clamp(21px, 3vw, 38px); line-height: 1.15; letter-spacing: -.04e
 }
 .mast { min-height: 66px; padding: 12px clamp(15px, 3vw, 40px); justify-content: space-between; border-bottom: 1px solid var(--line); }
 .mast-right { gap: 20px; }
+.mast-clock { display: grid; gap: 2px; }
+#clock-date { font-size: 11px; color: var(--muted); }
 .mark { display: flex; align-items: center; gap: 3px; padding: 8px; border-radius: 8px; background: var(--lime); height: 32px; }
 .mark i { width: 3px; border-radius: 3px; background: #253126; height: 8px; }
 .mark i:nth-child(2) { height: 16px; }
@@ -59,6 +61,9 @@ main { max-width: 1720px; padding: 24px clamp(15px, 3vw, 40px) 18px; margin: aut
 .mixer .deck-head { flex-wrap: wrap; }
 .mixer .gain { flex-wrap: wrap; }
 .mixer .gain input { min-width: 60px; }
+#meter-limiter { background: linear-gradient(90deg, #a57b58, var(--warm)); }
+.limiter-scale { margin-bottom: 0; white-space: nowrap; }
+.limiter-heading { font-size: 14px; margin: 16px 0 8px; }
 .program { border-top: 2px solid var(--lime); background: radial-gradient(ellipse at 0 0, #242e27, var(--surface) 75%); }
 .standby { border-top: 2px solid var(--warm); }
 .deck-head { justify-content: space-between; margin-bottom: 14px; }
@@ -128,7 +133,7 @@ main { max-width: 1720px; padding: 24px clamp(15px, 3vw, 40px) 18px; margin: aut
 .pitch-slider { flex: 1 1 205px; display: flex; align-items: center; gap: 9px; }
 .pitch-slider input { flex: 1; min-width: 54px; }
 .pitch-slider output { min-width: 6ch; font-variant-numeric: tabular-nums; text-align: right; }
-.trim-label { display: inline-flex; align-items: center; gap: 5px; }
+.trim-label { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .trim-label input { width: 65px; padding: 5px !important; }
 .toggle { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
 .toggle input { width: 16px; height: 16px; margin: 0; }

@@ -219,6 +219,7 @@ function bindDockView() {
         drawLibrary();
         drawQueue();
         drawSchedule();
+        drawHistory();
         drawDecks();
       }
       if (dockUnreachable) note("OBS dock connected.");

@@ -23,17 +23,7 @@ class ProgramWaveform {
     const source = { peaks: null, history: new Map(), revision: 0 };
     this.source = source;
     // Rapid cue changes share one decoder. Skip superseded requests before reading any audio.
-    source.decoded = this.analysis.then(async () => {
-      if (this.source !== source || track.size > 100 * 1024 * 1024 || track.duration > 720) return null;
-      const file = await this.engine.store.readAudio(track);
-      if (!file || this.source !== source || file.size > 100 * 1024 * 1024) return null;
-      const duration = track.duration || await probe(file);
-      if (this.source !== source || duration > 720) return null;
-      this.engine.initialize();
-      const bytes = await file.arrayBuffer();
-      if (this.source !== source) return null;
-      return this.engine.context.decodeAudioData(bytes);
-    }).catch(() => null);
+    source.decoded = this.analysis.then(() => this.engine.decodeTrack(track, () => this.source === source)).catch(() => null);
     this.analysis = source.decoded.then(async buffer => {
       if (!buffer || this.source !== source) return;
       const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
@@ -59,7 +49,7 @@ class ProgramWaveform {
 
   capture(deck, position) {
     const source = this.source;
-    if (!source || source.peaks || !deck || deck.audio.paused || deck.audio.seeking || position === source.lastSample) return;
+    if (!source || source.peaks || !deck?.analysisNode || deck.audio.paused || deck.audio.seeking || position === source.lastSample) return;
     source.lastSample = position;
     deck.analysisNode.getFloatTimeDomainData(this.liveSamples);
     const secondsPerSample = deck.audio.playbackRate / this.engine.context.sampleRate;

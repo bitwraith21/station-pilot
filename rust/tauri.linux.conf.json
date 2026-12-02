@@ -1,8 +1,26 @@
 {
   "bundle": {
+    "category": "Music",
+    "shortDescription": "Radio playout and automation workstation",
+    "longDescription": "Play and schedule audio files, manage a local music library, and control live playout from two decks.",
     "linux": {
       "appimage": {
         "bundleMediaFramework": true
+      },
+      "deb": {
+        "section": "sound",
+        "depends": [
+          "libc6 (>= 2.34)",
+          "libxdo3",
+          "gstreamer1.0-alsa",
+          "gstreamer1.0-plugins-base",
+          "gstreamer1.0-plugins-good",
+          "gstreamer1.0-libav",
+          "xdg-utils"
+        ],
+        "files": {
+          "/usr/share/doc/station-pilot/copyright": "../LICENSE"
+        }
       }
     }
   }

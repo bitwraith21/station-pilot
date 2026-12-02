@@ -10,6 +10,8 @@ mod windows_update;
 mod unix_host;
 
 mod dock;
+#[cfg(any(windows, target_os = "linux"))]
+mod display;
 
 const RELEASES_URL: &str = "https://github.com/bitwraith21/station-pilot/releases/latest";
 

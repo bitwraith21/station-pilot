@@ -4,7 +4,9 @@ const $ = id => document.getElementById(id);
 const initialState = {
   queue: [], events: [],
   settings: { auto: true, scheduler: false, output: "stereo", sinkId: "", gain: 65, fade: 2, rotation: false,
-    keyLock: true, artwork: true, rotateArtwork: true, checkUpdates: false, processor: PROCESSOR_DEFAULTS }
+    keyLock: true, artwork: true, rotateArtwork: true, checkUpdates: false, showWaveforms: true,
+    dateFormat: "system", timeFormat: "system", showClockDate: false,
+    processor: PROCESSOR_DEFAULTS, limiter: LIMITER_DEFAULTS }
 };
 const tracks = new Map();
 let state, store, engine;
@@ -233,7 +235,56 @@ function bindPointerDrag(row, list, id) {
   });
 }
 
-const estimateClock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" });
+const clockHourCycles = { system: undefined, "12h": "h12", "24h": "h23" };
+const clockTimeFormats = new Map();
+const localDateFormat = new Intl.DateTimeFormat();
+const scheduleDateFormat = new Intl.DateTimeFormat(undefined, { timeZone: "UTC" });
+const clockControls = [
+  ["date-format", "dateFormat"],
+  ["time-format", "timeFormat"],
+  ["show-clock-date", "showClockDate"]
+];
+
+function formatDisplayTime(date, seconds = true, wallTime = false) {
+  const mode = state.settings.timeFormat;
+  const key = mode + ":" + seconds + ":" + wallTime;
+  if (!clockTimeFormats.has(key)) {
+    clockTimeFormats.set(key, new Intl.DateTimeFormat(undefined, {
+      hour: mode === "24h" ? "2-digit" : "numeric",
+      minute: "2-digit",
+      second: seconds ? "2-digit" : undefined,
+      hourCycle: clockHourCycles[mode],
+      timeZone: wallTime ? "UTC" : undefined
+    }));
+  }
+  return clockTimeFormats.get(key).format(date);
+}
+
+function formatDisplayDate(date, wallTime = false) {
+  const mode = state.settings.dateFormat;
+  if (mode === "system") return (wallTime ? scheduleDateFormat : localDateFormat).format(date);
+  const iso = (wallTime ? date.toISOString() : localStamp(date)).slice(0, 10);
+  const [year, month, day] = iso.split("-");
+  if (mode === "dmy") return [day, month, year].join("/");
+  if (mode === "mdy") return [month, day, year].join("/");
+  return iso;
+}
+
+function drawClock(now = new Date()) {
+  const clock = $("clock");
+  const stamp = formatDisplayTime(now);
+  if (clock.textContent !== stamp) {
+    clock.textContent = stamp;
+    clock.dateTime = now.toISOString();
+  }
+  if (!state.settings.showClockDate) return;
+  const date = $("clock-date");
+  const text = formatDisplayDate(now);
+  if (date.textContent !== text) {
+    date.textContent = text;
+    date.dateTime = localStamp(now).slice(0, 10);
+  }
+}
 
 function drawQueueEstimates() {
   const lead = engine.current;
@@ -259,7 +310,7 @@ function drawQueueEstimates() {
     else if (!Number.isFinite(offset)) label = "—";
     else if (!i && item.id === pendingId()) label = "Starting";
     else if (!i && !lead) label = "On Play";
-    else label = estimateClock.format(new Date(Date.now() + offset * 1000));
+    else label = formatDisplayTime(new Date(Date.now() + offset * 1000));
     if (td.textContent !== label) td.textContent = label;
     td.title = held ? "Playout is held by a stop and recue marker."
       : waiting ? "Estimated start assuming playback begins or resumes now and continues in queue order."
@@ -779,13 +830,14 @@ function drawHistory() {
   for (const event of recent) {
     const row = tbody.insertRow();
     const stamp = new Date(event.at);
-    const time = cell(row, estimateClock.format(stamp));
+    const display = formatDisplayTime(stamp);
+    const time = cell(row, display);
     time.className = "history-time";
     const day = document.createElement("span");
     day.className = "meta";
-    day.textContent = stamp.toLocaleDateString();
+    day.textContent = formatDisplayDate(stamp);
     time.append(day);
-    time.title = stamp.toLocaleString();
+    time.title = day.textContent + " · " + display;
     trackCell(row, event, event.artist);
     cell(row, event.event);
     cell(row, event.deck || "–");
@@ -823,6 +875,8 @@ if (windowsBridge) {
 
 function drawDecks() {
   const active = engine.current;
+  const showWaveforms = state.settings.showWaveforms;
+  $("deck-waveforms").hidden = !showWaveforms;
   publishWindowsPlayback();
   const playing = [active, engine.secondary, engine.outgoing].some(deck => deck && !deck.audio.paused);
   const cued = engine.cues.size > 0;
@@ -838,6 +892,14 @@ function drawDecks() {
     const deck = engine.loaded(name);
     const cue = engine.cues.get(name);
     const pending = engine.pending?.deck.name === name ? engine.pending.entry : null;
+    const trim = $("trim-" + suffix);
+    const trimEntry = deck?.entry || cue;
+    const trimEntryId = trimEntry?.id || "";
+    trim.disabled = !trimEntry || Boolean(pending);
+    if (document.activeElement !== trim || trim.dataset.entry !== trimEntryId) {
+      trim.value = trimEntry?.trimDb ?? 0;
+    }
+    trim.dataset.entry = trimEntryId;
     const nextDeck = active ? engine.deckName("standby") : engine.availableDeck()?.name || "A";
     const queued = name === nextDeck && !next?.stop && !reserved ? next : null;
     const track = (deck?.entry || pending || cue || queued)?.track;
@@ -855,7 +917,7 @@ function drawDecks() {
     $(platterId).classList.toggle("rotating", live && state.settings.rotateArtwork);
     $(platterId).classList.toggle("scratch-enabled", Boolean(deck && deck !== engine.outgoing));
     drawCover($(prefix + "-cover"), state.settings.artwork && track);
-    engine.waveforms[name].select(track);
+    engine.waveforms[name].select(showWaveforms ? track : null);
   }
   $("play").textContent = active && !active.audio.paused ? "Ⅱ Pause" : "▶ Play";
   $("play").disabled = busy || (!active && !cued && !next);
@@ -863,10 +925,9 @@ function drawDecks() {
   $("next").disabled = busy || (!next?.stop && Boolean(engine.secondary)) || (!next && !engine.cues.has(engine.deckName("standby")));
   $("output-mode").textContent = state.settings.output.toUpperCase();
   const pitch = active ? (active.audio.playbackRate - 1) * 100 : 0;
-  $("pitch").disabled = $("pitch-reset").disabled = $("trim").disabled = !active;
+  $("pitch").disabled = $("pitch-reset").disabled = !active;
   $("pitch").value = pitch;
   $("pitch-value").value = pitchText(pitch);
-  $("trim").value = active ? active.trimDb : 0;
   $("processor").textContent = state.settings.processor.enabled ? "Processor · On" : "Processor";
 }
 
@@ -930,11 +991,22 @@ function drawTransport() {
       seek.max = Number.isFinite(duration) && duration > 0 ? duration : 1;
       seek.value = elapsed;
     }
-    engine.waveforms[name].draw(active, elapsed);
+    if (state.settings.showWaveforms) engine.waveforms[name].draw(active, elapsed);
   }
 
   const levels = engine.levels();
-  $("limiter-active").hidden = !engine.limiting;
+  const reduction = engine.limiterReduction().toFixed(1);
+  const readout = Number(reduction) ? "−" + reduction + " dB" : "0.0 dB";
+  const output = $("limiter-reduction");
+  if (output.value !== readout) {
+    const meter = $("meter-limiter");
+    const maximum = Number(meter.getAttribute("aria-valuemax"));
+    const level = Math.min(Number(reduction), maximum);
+    output.value = readout;
+    meter.style.setProperty("--level", (level / maximum * 100) + "%");
+    meter.setAttribute("aria-valuenow", String(level));
+    meter.setAttribute("aria-valuetext", readout);
+  }
   ["meter-left", "meter-right"].forEach((id, i) => {
     const db = levels[i] ? levels[i].db : -60;
     $(id).style.setProperty("--level", Math.max(0, Math.min(100, (db + 60) * 100 / 60)) + "%");
@@ -993,12 +1065,16 @@ const months = Array.from({ length: 12 }, (_, index) =>
   new Intl.DateTimeFormat("en", { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2024, index, 1))));
 
 function scheduleLabel(event) {
+  const once = event.repeat === "once";
+  // A UTC formatter preserves the entered local wall time through daylight saving transitions.
+  const stamp = new Date((once ? event.when : "2000-01-01T" + event.when) + "Z");
+  const time = formatDisplayTime(stamp, false, true);
   switch (event.repeat) {
-    case "once": return event.when.replace("T", " ");
-    case "weekly": return event.when + " · " + weekdays[event.weekday] + " weekly";
-    case "monthly": return event.when + " · Day " + event.monthDay + " monthly";
-    case "yearly": return event.when + " · " + months[event.month - 1] + " " + event.monthDay + " yearly";
-    default: return event.when + " · daily";
+    case "once": return formatDisplayDate(stamp, true) + " · " + time;
+    case "weekly": return time + " · " + weekdays[event.weekday] + " weekly";
+    case "monthly": return time + " · Day " + event.monthDay + " monthly";
+    case "yearly": return time + " · " + months[event.month - 1] + " " + event.monthDay + " yearly";
+    default: return time + " · daily";
   }
 }
 
@@ -1140,19 +1216,22 @@ async function exportHistory() {
 }
 
 
-function fillProcessor(values) {
+function fillProcessor(values, limiter) {
   const fields = $("processor-form").elements;
   fields.enabled.checked = values.enabled;
   for (const key of Object.keys(PROCESSOR_DEFAULTS)) {
     if (key !== "enabled") fields[key].value = values[key];
+  }
+  if (limiter) {
+    for (const key of Object.keys(LIMITER_DEFAULTS)) fields["limiter-" + key].value = limiter[key];
   }
   updateProcessorReadouts();
 }
 
 function updateProcessorReadouts() {
   const fields = $("processor-form").elements;
-  for (const output of document.querySelectorAll("[data-processor-value]")) {
-    const key = output.dataset.processorValue;
+  for (const output of document.querySelectorAll("[data-processor-value], [data-limiter-value]")) {
+    const key = output.dataset.processorValue || "limiter-" + output.dataset.limiterValue;
     output.value = fields[key].value;
   }
   const fieldsMatch = (key, value) => key === "enabled" ? fields.enabled.checked === value : Number(fields[key].value) === value;
@@ -1204,8 +1283,9 @@ async function refreshOutputs(selected, granted) {
   picker.value = support ? selected : "";
   picker.disabled = !support;
   $("refresh-outputs").disabled = !support;
-  $("output-help").textContent = support
-    ? "Only devices available to the browser are listed." : "This browser uses the output selected in your operating system.";
+  $("output-help").textContent = support ? "Only devices available to the browser are listed."
+    : window.stationPilotLinux ? "Station Pilot uses the Linux sound output. Check its playback volume and device in your system sound settings."
+    : "This browser uses the output selected in your operating system.";
   if (!support) return;
   try {
     const outputs = await availableOutputs();
@@ -1229,7 +1309,7 @@ async function refreshOutputs(selected, granted) {
   }
 }
 
-function changeWindowsAudioAccess(action) {
+function requestWindowsSetting(command, values) {
   const id = workstationId();
   return new Promise((resolve, reject) => {
     const finish = error => {
@@ -1239,12 +1319,38 @@ function changeWindowsAudioAccess(action) {
       else resolve();
     };
     const receive = ({ data }) => {
-      if (data?.type === "pilot-audio-access" && data.id === id) finish(data.error);
+      if (data?.type === "pilot-" + command && data.id === id) finish(data.error);
     };
     const timer = setTimeout(() => finish("WebView2 did not respond. Try again."), 10000);
     windowsBridge.addEventListener("message", receive);
-    try { windowsBridge.postMessage("audio-access:" + JSON.stringify({ id, action })); }
+    try { windowsBridge.postMessage(command + ":" + JSON.stringify({ id, ...values })); }
     catch (error) { finish(error.message); }
+  });
+}
+
+function bindHardwareAcceleration() {
+  const startup = window.stationPilotHardwareAcceleration;
+  if (dockPath || typeof startup !== "boolean") return;
+  const checkbox = $("hardware-acceleration");
+  const help = $("hardware-acceleration-help");
+  const defaultHelp = help.textContent;
+  let saved = startup;
+  $("hardware-acceleration-settings").hidden = false;
+  checkbox.checked = saved;
+  checkbox.addEventListener("change", async () => {
+    const enabled = checkbox.checked;
+    checkbox.disabled = true;
+    try {
+      if (window.stationPilotLinux) await desktopInvoke("set_hardware_acceleration", { enabled });
+      else await requestWindowsSetting("hardware-acceleration", { enabled });
+      saved = enabled;
+      help.textContent = saved === startup ? defaultHelp : "Quit and reopen Station Pilot to apply this change.";
+    } catch (error) {
+      checkbox.checked = saved;
+      notify("Could not save hardware acceleration. " + (error.message || String(error)), true);
+    } finally {
+      checkbox.disabled = false;
+    }
   });
 }
 
@@ -1284,7 +1390,7 @@ function bindWindowsAudioAccess() {
     for (const control of form.elements) control.disabled = true;
     try {
       if (removing) await engine.routeOutput("");
-      try { await changeWindowsAudioAccess(removing ? "reset" : "allow"); }
+      try { await requestWindowsSetting("audio-access", { action: removing ? "reset" : "allow" }); }
       catch (error) {
         if (removing && previous) await engine.routeOutput(previous);
         throw error;
@@ -1459,7 +1565,35 @@ function bindUpdates() {
   setInterval(() => { if (enabled.checked) checkNow(); }, 24 * 60 * 60 * 1000);
 }
 
+function syncClockControls() {
+  $("date-format").value = state.settings.dateFormat;
+  $("time-format").value = state.settings.timeFormat;
+  $("show-clock-date").checked = state.settings.showClockDate;
+  $("clock-date").hidden = !state.settings.showClockDate;
+  const sample = new Date(2030, 10, 23, 16, 5, 9);
+  $("date-time-preview").textContent = formatDisplayDate(sample) + " · " + formatDisplayTime(sample);
+  drawClock();
+}
+
+function bindClockControls() {
+  for (const [id, name] of clockControls) {
+    const input = $(id);
+    input.disabled = dockShared;
+    input.addEventListener("change", () => {
+      state.settings[name] = input.type === "checkbox" ? input.checked : input.value;
+      syncClockControls();
+      drawQueueEstimates();
+      drawSchedule();
+      drawHistory();
+      save();
+      publishDockLibrary();
+    });
+  }
+}
+
 function syncSettingsControls() {
+  syncClockControls();
+  $("show-waveforms").checked = state.settings.showWaveforms;
   $("updates-auto").checked = state.settings.checkUpdates;
   for (const id of ["auto", "key-lock", "scheduler"]) {
     $(id).checked = state.settings[id === "key-lock" ? "keyLock" : id];
@@ -1494,11 +1628,15 @@ function readSettingsBackup(backup) {
   const validToggle = value => typeof value === "boolean";
   for (const name of Object.keys(initialState.settings)) {
     if (typeof initialState.settings[name] === "boolean") {
-      const value = name === "checkUpdates" && source?.[name] === undefined
-        ? initialState.settings.checkUpdates : source?.[name];
+      const optional = ["checkUpdates", "showWaveforms", "showClockDate"].includes(name);
+      const value = optional && source?.[name] === undefined ? initialState.settings[name] : source?.[name];
       settings[name] = check(value, validToggle, name);
     }
   }
+  settings.dateFormat = check(source?.dateFormat ?? initialState.settings.dateFormat,
+    value => ["system", "dmy", "mdy", "iso"].includes(value), "date format");
+  settings.timeFormat = check(source?.timeFormat ?? initialState.settings.timeFormat,
+    value => typeof value === "string" && Object.hasOwn(clockHourCycles, value), "time format");
   settings.output = check(source?.output, value => value === "stereo" || value === "mono", "program channels");
   settings.sinkId = check(source?.sinkId, value => typeof value === "string" && value.length <= 256, "audio output device");
   settings.gain = check(source?.gain, validNumber(0, 100), "master level");
@@ -1509,6 +1647,12 @@ function readSettingsBackup(backup) {
     const field = processor[name];
     const valid = name === "enabled" ? validToggle : validNumber(Number(field.min), Number(field.max), Number(field.step));
     settings.processor[name] = check(source?.processor?.[name], valid, "processor " + name);
+  }
+  settings.limiter = {};
+  for (const name of Object.keys(LIMITER_DEFAULTS)) {
+    const field = processor["limiter-" + name];
+    const value = source?.limiter?.[name] ?? LIMITER_DEFAULTS[name];
+    settings.limiter[name] = check(value, validNumber(Number(field.min), Number(field.max), Number(field.step)), "limiter " + name);
   }
   return settings;
 }
@@ -1602,13 +1746,15 @@ function bindSettingsBackup() {
         orderedLibrary = null;
         drawLibrary();
         drawQueue();
-        drawSchedule();
         locate = drawMissingMusic() > 0;
       }
       syncSettingsControls();
+      drawSchedule();
+      drawHistory();
       engine.configure();
       engine.prepare();
       drawDecks();
+      publishDockLibrary();
       const message = restored ? "Settings and music links imported." : "Settings imported.";
       settingsFeedback(message + (keptOutput ? " The current audio output was kept." : ""));
     } catch (error) {
@@ -1651,6 +1797,17 @@ function bind() {
   bindDockView();
   bindSettingsBackup();
   syncSettingsControls();
+  bindClockControls();
+  bindHardwareAcceleration();
+  const waveforms = $("show-waveforms");
+  waveforms.disabled = dockShared;
+  waveforms.addEventListener("change", () => {
+    state.settings.showWaveforms = waveforms.checked;
+    engine.configure();
+    drawDecks();
+    save();
+    publishDockLibrary();
+  });
   $("play").addEventListener("click", () => engine.toggle());
   $("stop").addEventListener("click", () => { engine.stop(); note("Playout stopped."); });
   $("next").addEventListener("click", () => engine.take(true));
@@ -1660,7 +1817,6 @@ function bind() {
     $("pitch-value").value = pitchText(percent);
   });
   $("pitch-reset").addEventListener("click", () => { engine.pitch(0); drawDecks(); });
-  $("trim").addEventListener("input", () => engine.trim(Number($("trim").value)));
   $("key-lock").addEventListener("change", () => {
     state.settings.keyLock = $("key-lock").checked;
     engine.configure();
@@ -1669,6 +1825,12 @@ function bind() {
   for (const [name, suffix] of [["A", "a"], ["B", "b"]]) {
     $("play-" + suffix).addEventListener("click", () => engine.toggle(name));
     $("stop-" + suffix).addEventListener("click", () => engine.stopDeck(name));
+    const trim = $("trim-" + suffix);
+    trim.addEventListener("input", () => engine.trim(name, trim.valueAsNumber));
+    trim.addEventListener("change", () => {
+      const entry = engine.loaded(name)?.entry || engine.cues.get(name);
+      trim.value = entry?.trimDb ?? 0;
+    });
     const seek = $(name === "A" ? "seek" : "seek-b");
     seek.addEventListener("input", () => { seek.dataset.editing = "true"; });
     seek.addEventListener("change", () => {
@@ -1737,7 +1899,7 @@ function bind() {
     $("settings-dialog").close();
   });
   $("processor").addEventListener("click", () => {
-    fillProcessor(state.settings.processor);
+    fillProcessor(state.settings.processor, state.settings.limiter);
     $("processor-dialog").showModal();
   });
   const presets = $("processor-preset");
@@ -1750,7 +1912,7 @@ function bind() {
   $("processor-form").addEventListener("input", event => {
     if (event.target !== presets) updateProcessorReadouts();
   });
-  $("processor-reset").addEventListener("click", () => fillProcessor(PROCESSOR_DEFAULTS));
+  $("processor-reset").addEventListener("click", () => fillProcessor(PROCESSOR_DEFAULTS, LIMITER_DEFAULTS));
   $("processor-form").addEventListener("submit", event => {
     event.preventDefault();
     const fields = event.target.elements;
@@ -1759,6 +1921,8 @@ function bind() {
       if (key !== "enabled") values[key] = Number(fields[key].value);
     }
     state.settings.processor = values;
+    state.settings.limiter = Object.fromEntries(Object.keys(LIMITER_DEFAULTS).map(name =>
+      [name, Number(fields["limiter-" + name].value)]));
     record(null, "Processor settings applied", values.enabled ? "Enabled" : "Bypassed");
     engine.configure();
     save();
@@ -1892,7 +2056,9 @@ async function start(snapshot = null) {
   state = { ...initialState, ...saved };
   state.categories = Array.isArray(state.categories) ? state.categories : [];
   state.settings = { ...initialState.settings, ...state.settings };
+  if (window.stationPilotLinux && !canSelectOutput()) state.settings.sinkId = "";
   state.settings.processor = { ...PROCESSOR_DEFAULTS, ...state.settings.processor };
+  state.settings.limiter = { ...LIMITER_DEFAULTS, ...state.settings.limiter };
   if (snapshot) applyDockProfile(snapshot);
   if (!dockShared) {
     state.queue = state.queue.filter(item => item.stop || tracks.has(item.trackId));
@@ -1917,14 +2083,9 @@ async function start(snapshot = null) {
   drawSchedule();
   drawHistory();
   drawDecks();
-  let clock = "";
   const update = () => {
     const now = new Date();
-    const display = now.toLocaleTimeString([], { hour12: false });
-    if (display !== clock) {
-      $("clock").textContent = display;
-      clock = display;
-    }
+    drawClock(now);
     if (!installingUpdate) scheduleTick(localStamp(now));
     drawQueueEstimates();
   };

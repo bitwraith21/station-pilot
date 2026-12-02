@@ -45,7 +45,7 @@ if [ "$os" = Linux ]; then
     set --
     for package in build-essential ca-certificates curl pkg-config python3 xdg-utils \
         libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev \
-        gstreamer1.0-plugins-good gstreamer1.0-libav
+        gstreamer1.0-alsa gstreamer1.0-plugins-good gstreamer1.0-libav
     do
         if [ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null)" != installed ]; then
             set -- "$@" "$package"

@@ -18,11 +18,11 @@
 <body>
   <header class="mast">
     <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><h1>Station Pilot</h1></div>
-    <div class="mast-right"><span id="transport-state" class="status">STANDBY</span><time id="clock"></time><button id="processor">Processor</button><button id="settings">Output settings</button><button id="general-settings">Settings</button></div>
+    <div class="mast-right"><span id="transport-state" class="status">STANDBY</span><div class="mast-clock"><time id="clock"></time><time id="clock-date" hidden></time></div><button id="processor">Processor</button><button id="settings">Output settings</button><button id="general-settings">Settings</button></div>
   </header>
   <main>
     <section class="console" aria-label="Playout console">
-      <div class="waveforms" aria-label="Deck waveforms">
+      <div id="deck-waveforms" class="waveforms" aria-label="Deck waveforms">
         <div class="wave-lane"><span>A</span><canvas id="scope" role="img" aria-label="Deck A scrolling waveform"></canvas></div>
         <div class="wave-lane"><span>B</span><canvas id="scope-b" role="img" aria-label="Deck B scrolling waveform"></canvas></div>
       </div>
@@ -36,7 +36,10 @@
           <div class="meter-row"><span>R</span><div class="meter" id="meter-right"></div></div>
           <div class="scale" aria-hidden="true"><span>−60</span><span>−30</span><span>−12</span><span>0 dBFS</span></div>
 
-          <p id="limiter-active" class="sub" hidden>Peak limiter is reducing the output.</p>
+          <div class="meter-row"><span aria-hidden="true">GR</span>
+            <div id="meter-limiter" class="meter" role="meter" aria-label="Peak limiter gain reduction" aria-valuemin="0" aria-valuemax="24" aria-valuenow="0" aria-valuetext="0.0 dB"></div>
+          </div>
+          <div class="scale limiter-scale" aria-hidden="true"><span>Limiter</span><output id="limiter-reduction">0.0 dB</output></div>
       </article>
       <article class="standby" data-drop="B">
         <div class="deck-head"><h2>Deck B</h2><span id="standby-deck" class="tag">EMPTY</span></div>
@@ -48,16 +51,17 @@
         <div class="deck-controls">
           <div class="deck-control"><span class="tag">A</span><button id="play-a" aria-label="Play Deck A" disabled>▶</button><button id="stop-a" aria-label="Stop Deck A" disabled>■</button>
             <div class="position"><span id="elapsed">0:00</span><input id="seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Deck A position" disabled><span id="remaining">−0:00</span></div>
+            <label class="trim-label">Trim <input id="trim-a" type="number" min="-24" max="6" step="1" value="0" aria-label="Deck A trim in decibels" disabled> dB</label>
           </div>
           <div class="deck-control"><span class="tag">B</span><button id="play-b" aria-label="Play Deck B" disabled>▶</button><button id="stop-b" aria-label="Stop Deck B" disabled>■</button>
             <div class="position"><span id="elapsed-b">0:00</span><input id="seek-b" type="range" min="0" max="1" step="0.1" value="0" aria-label="Deck B position" disabled><span id="remaining-b">−0:00</span></div>
+            <label class="trim-label">Trim <input id="trim-b" type="number" min="-24" max="6" step="1" value="0" aria-label="Deck B trim in decibels" disabled> dB</label>
           </div>
         </div>
         <div class="transport"><button id="play" class="primary" disabled>▶ Play</button><button id="stop" disabled>■ Stop</button><button id="next" disabled>⏭ Take next</button><label class="toggle"><input type="checkbox" id="auto"> Auto advance</label></div>
         <div class="pitch-controls" aria-label="Active deck pitch and speed">
           <label class="pitch-slider">Speed / pitch <input id="pitch" type="range" min="-16" max="16" step="0.1" value="0" disabled><output id="pitch-value">+0.0%</output></label>
           <button id="pitch-reset" disabled>Reset</button><label class="toggle"><input id="key-lock" type="checkbox" checked> Key lock</label>
-          <label class="trim-label">Trim <input id="trim" type="number" min="-24" max="6" step="1" value="0" disabled> dB</label>
         </div>
         <label class="gain">Master <input id="gain" type="range" min="0" max="100" value="65"><output id="gain-value">65%</output></label>
       </section>
@@ -131,15 +135,37 @@
     <h2 id="general-title">Settings</h2>
     <section class="settings-section" aria-labelledby="about-title">
       <h3 id="about-title">About Station Pilot</h3>
-<<<<<<< HEAD
-      <p class="sub">Version <span id="app-version">0.4.9</span> · Local radio playout</p>
-=======
-      <p class="sub">Version <span id="app-version">0.4.8</span> · Local radio playout</p>
->>>>>>> d496885d508d1420684bf6196a44d75f5c08eae0
+      <p class="sub">Version <span id="app-version">0.4.12</span> · Local radio playout</p>
       <p class="sub">Linked audio stays on its original drive. Your library information, queue, schedules, and settings stay in this workstation profile.</p>
       <a class="button-link kofi-link" data-donate href="https://ko-fi.com/bitwraith21" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">☕</span> Support me on Ko-fi</a>
     </section>
+    <section class="settings-section" aria-labelledby="display-title">
+      <h3 id="display-title">Display</h3>
+      <label class="toggle"><input id="show-waveforms" type="checkbox"> Show deck waveforms</label>
+      <div id="hardware-acceleration-settings" hidden>
+        <label class="toggle"><input id="hardware-acceleration" type="checkbox" aria-describedby="hardware-acceleration-help"> Use hardware acceleration</label>
+        <p id="hardware-acceleration-help" class="sub" aria-live="polite">Use the GPU to render Station Pilot when supported.</p>
+      </div>
+    </section>
     <p id="dock-profile-note" class="sub" hidden></p>
+    <section class="settings-section" aria-labelledby="date-time-title">
+      <h3 id="date-time-title">Date and time</h3>
+      <label>Date format <select id="date-format">
+        <button type="button"><selectedcontent></selectedcontent></button>
+        <option value="system">System default</option>
+        <option value="dmy">DD/MM/YYYY</option>
+        <option value="mdy">MM/DD/YYYY</option>
+        <option value="iso">YYYY-MM-DD</option>
+      </select></label>
+      <label>Time format <select id="time-format">
+        <button type="button"><selectedcontent></selectedcontent></button>
+        <option value="system">System default</option>
+        <option value="12h">12-hour (AM/PM)</option>
+        <option value="24h">24-hour</option>
+      </select></label>
+      <label class="toggle"><input id="show-clock-date" type="checkbox"> Show date below the clock</label>
+      <p class="sub">Example <output id="date-time-preview" for="date-format time-format"></output></p>
+    </section>
     <section id="dock-section" class="settings-section" aria-labelledby="dock-title" hidden>
       <h3 id="dock-title">OBS Dock</h3>
       <label class="toggle"><input id="dock-enable" type="checkbox"> Enable local dock URL</label>
@@ -295,6 +321,11 @@
       <label><span>Attack (ms) <output data-processor-value="attack"></output></span><input name="attack" aria-label="Attack (ms)" type="range" min="1" max="250" step="1"></label>
       <label><span>Release (ms) <output data-processor-value="release"></output></span><input name="release" aria-label="Release (ms)" type="range" min="20" max="1000" step="1"></label>
       <label><span>Makeup gain (dB) <output data-processor-value="makeup"></output></span><input name="makeup" aria-label="Makeup gain (dB)" type="range" min="-12" max="12" step="0.5"></label>
+    </div>
+    <h3 class="limiter-heading">Peak limiter</h3>
+    <div class="processor-fields">
+      <label><span>Ceiling (dBFS) <output data-limiter-value="ceiling"></output></span><input name="limiter-ceiling" aria-label="Limiter ceiling (dBFS)" type="range" min="-12" max="-0.5" step="0.5"></label>
+      <label><span>Release (ms) <output data-limiter-value="release"></output></span><input name="limiter-release" aria-label="Limiter release (ms)" type="range" min="20" max="500" step="5"></label>
     </div>
     <div class="dialog-actions"><button id="processor-reset" type="button">Reset</button><button type="button" data-close>Cancel</button><button class="primary">Apply processor</button></div>
   </form></dialog>

@@ -2,6 +2,7 @@
 
 const START_TIMEOUT = 8000;
 const FADE_GUARD = 0.12;
+const LIMITER_DEFAULTS = { ceiling: -3, release: 90 };
 const PROCESSOR_DEFAULTS = {
   enabled: false, highpass: 25, low: 0, mid: 0, high: 0, threshold: -18,
   ratio: 3, attack: 10, release: 200, makeup: 0
@@ -52,21 +53,29 @@ class Deck {
     this.gain = engine.context.createGain();
     this.gain.gain.value = 0;
     this.trim = engine.context.createGain();
-    this.trimDb = 0;
-    const source = engine.context.createMediaElementSource(this.audio);
-    this.analysisNode = engine.context.createAnalyser();
-    this.analysisNode.fftSize = 2048;
-    source.connect(this.analysisNode);
+    this.source = engine.context.createMediaElementSource(this.audio);
     this.mediaGate = engine.context.createGain();
-    source.connect(this.mediaGate).connect(this.trim).connect(this.gain);
+    this.source.connect(this.mediaGate).connect(this.trim).connect(this.gain);
     this.gain.connect(engine.mix);
     this.entry = null;
     this.url = null;
   }
 
+  setWaveformAnalysis(enabled) {
+    if (enabled && !this.analysisNode) {
+      this.analysisNode = this.source.context.createAnalyser();
+      this.analysisNode.fftSize = 2048;
+      this.source.connect(this.analysisNode);
+    } else if (!enabled && this.analysisNode) {
+      this.source.disconnect(this.analysisNode);
+      this.analysisNode = null;
+    }
+  }
+
   load(entry, store) {
     this.clear();
     this.entry = entry;
+    if (entry.trimDb) this.applyTrim(true);
     this.ready = store.readAudio(entry.track).then(blob => {
       if (this.entry !== entry) return;
       if (!blob) throw new Error("The stored audio file could not be found.");
@@ -84,10 +93,21 @@ class Deck {
     this.audio.removeAttribute("src");
     this.audio.load();
     this.audio.playbackRate = 1;
-    this.trimDb = 0;
-    this.trim.gain.value = 1;
+    this.applyTrim(true);
     if (this.url) URL.revokeObjectURL(this.url);
     this.url = null;
+  }
+
+  applyTrim(immediate = false) {
+    const gain = this.trim.gain;
+    const now = this.trim.context.currentTime;
+    const level = 10 ** ((this.entry?.trimDb ?? 0) / 20);
+    if (immediate) {
+      gain.cancelScheduledValues(0);
+      gain.setValueAtTime(level, now);
+    } else {
+      gain.setTargetAtTime(level, now, 0.01);
+    }
   }
 }
 
@@ -145,23 +165,47 @@ class Playout {
       this.scratchAvailable = true;
       limiter = new AudioWorkletNode(this.context, "station-pilot-limiter", {
         numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: "explicit",
-        processorOptions: { wasm }
+        processorOptions: { wasm, limiter: this.callbacks.settings().limiter }
       });
       limiter.port.onmessage = event => {
-        if (typeof event.data === "boolean") this.limiting = event.data;
-        else this.limiterBackend = event.data.backend;
+        if (Number.isFinite(event.data?.reductionDb)) this.limiterReductionDb = event.data.reductionDb;
+        else if (event.data?.backend) this.limiterBackend = event.data.backend;
       };
     } catch {
       limiter = this.context.createDynamicsCompressor();
-      limiter.threshold.value = -6;
       limiter.knee.value = 0;
       limiter.ratio.value = 20;
       limiter.attack.value = 0;
-      limiter.release.value = 0.1;
+      this.limiterClipper = this.context.createWaveShaper();
+      limiter.connect(this.limiterClipper);
     }
+    this.limiter = limiter;
+    this.configureLimiter();
     this.master.connect(limiter);
-    limiter.connect(this.context.destination);
-    limiter.connect(split);
+    const output = this.limiterClipper || limiter;
+    output.connect(this.context.destination);
+    output.connect(split);
+  }
+
+  configureLimiter() {
+    const settings = this.callbacks.settings().limiter;
+    if (!this.limiter || this.appliedLimiter === settings) return;
+    this.appliedLimiter = settings;
+    if (!this.limiterClipper) {
+      this.limiter.port.postMessage(settings);
+      return;
+    }
+    this.limiter.threshold.value = settings.ceiling;
+    this.limiter.release.value = settings.release / 1000;
+    const ceiling = 10 ** (settings.ceiling / 20);
+    this.limiterClipper.curve = Float32Array.from({ length: 2049 }, (_, i) =>
+      Math.max(-ceiling, Math.min(ceiling, (i - 1024) / 1024)));
+  }
+
+  limiterReduction() {
+    if (this.context?.state !== "running") return 0;
+    const reductionDb = this.limiterClipper ? -this.limiter.reduction : this.limiterReductionDb;
+    return Number.isFinite(reductionDb) ? Math.max(0, reductionDb) : 0;
   }
 
   buildProcessor(input) {
@@ -190,9 +234,11 @@ class Playout {
   configure() {
     if (!this.context) return;
     const settings = this.callbacks.settings();
+    for (const deck of this.decks) deck.setWaveformAnalysis(settings.showWaveforms);
     this.stereo.gain.value = settings.output === "mono" ? 0 : 1;
     this.mono.gain.value = settings.output === "mono" ? 1 : 0;
     this.master.gain.value = settings.gain / 100;
+    this.configureLimiter();
     const fx = settings.processor;
     this.highpass.frequency.value = fx.highpass;
     for (const band of ["low", "mid", "high"]) this[band].gain.value = fx[band];
@@ -225,11 +271,12 @@ class Playout {
     if (this.current) this.current.audio.playbackRate = 1 + percent / 100;
   }
 
-  trim(decibels) {
-    if (!this.current || !Number.isFinite(decibels)) return;
-    const amount = Math.min(6, Math.max(-24, decibels));
-    this.current.trimDb = amount;
-    this.current.trim.gain.setTargetAtTime(Math.pow(10, amount / 20), this.context.currentTime, 0.01);
+  trim(name, decibels) {
+    const deck = this.deck(name);
+    const entry = this.loaded(name)?.entry || this.cues.get(name);
+    if (!entry || !Number.isFinite(decibels)) return;
+    entry.trimDb = Math.min(6, Math.max(-24, decibels));
+    if (deck?.entry === entry) deck.applyTrim();
   }
 
   deckName(role) {
@@ -262,7 +309,7 @@ class Playout {
     }
     const replaced = this.cues.get(name);
     if (replaced) this.callbacks.record(replaced, "Cue replaced", "", { name }, 0);
-    this.cues.set(name, entry);
+    this.cues.set(name, { ...entry, trimDb: 0 });
     this.callbacks.record(entry, "Cued", "", { name }, 0);
     this.prepare();
     this.callbacks.changed();
@@ -453,7 +500,7 @@ class Playout {
       this.callbacks.report("Playing " + entry.track.title + ".");
       this.prepare();
       this.callbacks.changed();
-      this.prepareScratchClip(deck).catch(() => {});
+      if (this.callbacks.settings().showWaveforms) this.prepareScratchClip(deck).catch(() => {});
       return;
     }
     if (this.current?.audio.ended) this.stopDeck(this.current.name, "Completed", false);
@@ -566,6 +613,18 @@ class Playout {
     setTimeout(() => { clip.node.disconnect(); clip.node.port.close(); }, 25);
   }
 
+  async decodeTrack(track, current) {
+    if (!current() || track.size > 100 * 1024 * 1024 || track.duration > 720) return null;
+    const file = await this.store.readAudio(track);
+    if (!file || !current() || file.size > 100 * 1024 * 1024) return null;
+    const duration = track.duration || await probe(file);
+    if (!current() || duration > 720) return null;
+    const bytes = await file.arrayBuffer();
+    if (!current()) return null;
+    this.initialize();
+    return this.context.decodeAudioData(bytes);
+  }
+
   prepareScratchClip(deck) {
     const entry = deck.entry;
     const position = deck.audio.currentTime;
@@ -575,12 +634,14 @@ class Playout {
       return cached.ready;
     }
     this.discardScratchClip(deck);
-    const decoded = this.waveforms[deck.name].source?.decoded;
-    if (!this.scratchAvailable || !decoded) return Promise.resolve(null);
+    if (!this.scratchAvailable) return Promise.resolve(null);
     const clip = { entry, loading: true };
     deck.scratchClip = clip;
-    clip.ready = decoded.then(buffer => {
-      if (!buffer || this.loaded(deck.name) !== deck || deck.entry !== entry || deck.scratchClip !== clip) return null;
+    const current = () => this.loaded(deck.name) === deck && deck.entry === entry && deck.scratchClip === clip;
+    const wave = this.waveforms[deck.name];
+    const decoded = wave.track === entry.track && wave.source?.decoded;
+    clip.ready = (decoded || this.decodeTrack(entry.track, current).catch(() => null)).then(buffer => {
+      if (!buffer || !current()) return null;
       const now = deck.audio.currentTime;
       const first = Math.max(0, Math.floor((now - 12) * buffer.sampleRate));
       const last = Math.min(buffer.length, Math.ceil((now + 12) * buffer.sampleRate));
@@ -671,6 +732,7 @@ class Playout {
       if (fraction >= 1) {
         this.finishMix();
         this.prepare();
+        this.callbacks.changed();
       }
     }
     const settings = this.callbacks.settings();

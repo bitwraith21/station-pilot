@@ -1,16 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
   <Product Id="$(var.ProductCode)" Name="Station Pilot"
-<<<<<<< HEAD
-           Language="1033" Version="0.4.9" Manufacturer="Station Pilot"
-=======
-           Language="1033" Version="0.4.8" Manufacturer="Station Pilot"
->>>>>>> d496885d508d1420684bf6196a44d75f5c08eae0
+           Language="1033" Version="0.4.12" Manufacturer="Station Pilot"
            UpgradeCode="{7EFBB32D-EAA0-4273-AEFC-2E03F5204393}">
     <Package InstallerVersion="500" Platform="x64" Compressed="yes" InstallScope="perUser"
              InstallPrivileges="limited" Description="Station Pilot radio playout" />
     <MediaTemplate EmbedCab="yes"/>
     <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of Station Pilot is already installed." />
+    <Property Id="REINSTALLMODE" Value="emus" />
     <Property Id="PURGEDATA" Secure="yes" />
     <Property Id="PILOTUPDATE" Secure="yes" />
     <Property Id="ARPNOMODIFY" Value="1" />

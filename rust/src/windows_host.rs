@@ -37,15 +37,9 @@ use windows::{
 
 const ORIGIN: &str = "http://127.0.0.1:8765/";
 #[cfg(not(feature = "offline"))]
-<<<<<<< HEAD
-const PRODUCT: &str = "{ADEE2188-244F-4027-A935-570093505063}";
+const PRODUCT: &str = "{784842DB-B5A8-4DD3-8FA5-B4199917E267}";
 #[cfg(feature = "offline")]
-const PRODUCT: &str = "{D58C090E-DB85-4102-9989-2FD379031E3A}";
-=======
-const PRODUCT: &str = "{59352330-A9F0-40D0-ACDA-7E56A79DF9C2}";
-#[cfg(feature = "offline")]
-const PRODUCT: &str = "{450A00A2-E22F-4F08-8A65-CAF0955F1002}";
->>>>>>> d496885d508d1420684bf6196a44d75f5c08eae0
+const PRODUCT: &str = "{28A16A3D-B64D-4622-91C2-4706387C6AC3}";
 
 use crate::ASSETS;
 
@@ -480,14 +474,21 @@ fn run() -> Result<()> {
     configure_runtime(&install)?;
     let profile = data.join("WebView");
     migrate_library(&data, &profile)?;
+    let display = crate::display::HardwareAcceleration::new(&data);
+    let hardware_acceleration = display.enabled();
     let stop_handle = stop.0.0 as usize;
     let show_handle = show.0.0 as usize;
     let app = tauri::Builder::default()
         .setup(move |app| {
+            let mut browser_args = String::from("--disable-background-networking --disable-background-timer-throttling --disable-renderer-backgrounding --disk-cache-size=16777216 --autoplay-policy=no-user-gesture-required --disable-features=HardwareMediaKeyHandling");
+            if !hardware_acceleration {
+                browser_args.push_str(" --disable-gpu");
+            }
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External("about:blank".parse()?))
                 .title("Station Pilot").inner_size(1280.0, 850.0).min_inner_size(560.0, 480.0)
                 .data_directory(profile).disable_drag_drop_handler()
-                .additional_browser_args("--disable-background-networking --disable-background-timer-throttling --disable-renderer-backgrounding --disk-cache-size=16777216 --autoplay-policy=no-user-gesture-required --disable-features=HardwareMediaKeyHandling")
+                .additional_browser_args(&browser_args)
+                .initialization_script(format!("window.stationPilotHardwareAcceleration = {hardware_acceleration};"))
                 .initialization_script(if cfg!(feature = "offline") { "" } else { "window.stationPilotInAppUpdates = true;" })
                 .on_navigation(|url| url.as_str() == ORIGIN || url.as_str() == "about:blank")
                 .build()?;
@@ -528,6 +529,18 @@ fn run() -> Result<()> {
                             value if value.starts_with("audio-access:") => {
                                 if let Ok(request) = serde_json::from_str(&value["audio-access:".len()..]) {
                                     change_audio_access(&picker, request);
+                                }
+                            }
+                            value if value.starts_with("hardware-acceleration:") => {
+                                #[derive(serde::Deserialize)]
+                                struct DisplayRequest {
+                                    id: String,
+                                    enabled: bool,
+                                }
+                                if let Ok(request) = serde_json::from_str::<DisplayRequest>(&value["hardware-acceleration:".len()..]) {
+                                    let error = display.set_enabled(request.enabled).err().map(|error| error.to_string());
+                                    let response = serde_json::json!({"type":"pilot-hardware-acceleration","id":request.id,"error":error});
+                                    picker.PostWebMessageAsJson(&HSTRING::from(response.to_string()))?;
                                 }
                             }
                             value if value.starts_with("media-playback:") => {

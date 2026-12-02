@@ -5,6 +5,7 @@ struct Processor {
     delay: Vec<[f32; 2]>,
     delay_index: usize,
     gain: f32,
+    ceiling: f32,
     release: f32,
     source: [Vec<f32>; 2],
     position: f64,
@@ -22,6 +23,7 @@ impl Default for Processor {
             delay: Vec::new(),
             delay_index: 0,
             gain: 1.0,
+            ceiling: 0.707_945_76,
             release: 0.0,
             source: [Vec::new(), Vec::new()],
             position: 0.0,
@@ -133,17 +135,27 @@ pub extern "C" fn render_scratch(frames: usize) {
 }
 
 #[no_mangle]
-pub extern "C" fn render_limiter(frames: usize) -> u32 {
-    const CEILING: f32 = 0.707_945_76;
+pub extern "C" fn configure_limiter(ceiling: f32, release: f32) {
     DSP.with(|dsp| {
         let mut dsp = dsp.borrow_mut();
-        let Processor { io, delay, delay_index, gain, release, .. } = &mut *dsp;
+        dsp.ceiling = ceiling;
+        dsp.release = release;
+    });
+}
+
+#[no_mangle]
+pub extern "C" fn render_limiter_gain(frames: usize) -> f32 {
+    DSP.with(|dsp| {
+        let mut dsp = dsp.borrow_mut();
+        let Processor { io, delay, delay_index, gain, ceiling, release, .. } = &mut *dsp;
+        let mut minimum_gain = 1.0_f32;
         for frame in 0..frames {
             let now = [io[frame], io[frames + frame]];
             let pending = delay[*delay_index];
             let peak = now[0].abs().max(now[1].abs()).max(pending[0].abs()).max(pending[1].abs());
-            let ceiling_gain = if peak > CEILING { CEILING / peak } else { 1.0 };
+            let ceiling_gain = if peak > *ceiling { *ceiling / peak } else { 1.0 };
             *gain = ceiling_gain.min(1.0 - (1.0 - *gain) * *release);
+            minimum_gain = minimum_gain.min(*gain);
             io[frame] = pending[0] * *gain;
             io[frames + frame] = pending[1] * *gain;
             delay[*delay_index] = now;
@@ -152,6 +164,12 @@ pub extern "C" fn render_limiter(frames: usize) -> u32 {
                 *delay_index = 0;
             }
         }
-        u32::from(*gain < 0.985)
+        minimum_gain
     })
+}
+
+// Keep the boolean result available to previously loaded worklets.
+#[no_mangle]
+pub extern "C" fn render_limiter(frames: usize) -> u32 {
+    u32::from(render_limiter_gain(frames) < 0.985)
 }

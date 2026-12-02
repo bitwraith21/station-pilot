@@ -30,7 +30,6 @@ sh install.sh
 
 The install and uninstall scripts use Python 3.9 or later. Playout uses the system WKWebView on macOS or WebKitGTK 4.1 with GStreamer audio codecs on Linux. On macOS, the app shortcut appears under `~/Applications`. On Linux, use the desktop environment's application menu.
 
-<<<<<<< HEAD
 ### Linux AppImage
 
 Download the Linux x64 AppImage from the release that provides it. Make it executable and open it from the file manager, or run it directly from a terminal. If your distribution cannot mount AppImages, run it with the `--appimage-extract-and-run` option.
@@ -38,15 +37,21 @@ Download the Linux x64 AppImage from the release that provides it. Make it execu
 The **Compact AppImage** uses the system WebKitGTK and GStreamer packages. On Zorin OS or Ubuntu, install the runtime dependencies once before using it.
 
 ```sh
-sudo apt install libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3 gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav
+sudo apt install libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3 gstreamer1.0-alsa gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav
 ```
 
+### Debian package
+
+On 64-bit Debian-based systems such as Zorin OS or Ubuntu, install the downloaded .deb with APT. Replace the filename with the one you downloaded.
+
+    sudo apt install ./station-pilot_0.4.12_amd64.deb
+
+APT installs the runtime libraries and adds Station Pilot to the application menu. Use `sudo apt remove station-pilot` to remove the package and keep your per-user library and settings.
+
+If you installed with `install.sh`, use its uninstall shortcut and choose to keep your data before switching to the Debian package.
+
 ### Build and install from Git on macOS or Linux
 
-=======
-### Build and install from Git on macOS or Linux
-
->>>>>>> d496885d508d1420684bf6196a44d75f5c08eae0
 From the cloned repository, run this as your desktop user.
 
 ```sh
@@ -122,11 +127,15 @@ Windows remembers the original locations you link with the desktop picker. For l
 
 Right-click a track to assign a category, edit it, or cue it on either deck. Right-click a selected track to assign one category to the selected group. In the queue, right-click a row to insert **Stop and recue** before or after it. When automation reaches the marker, playback stops and the next queued track is cued for a manual start. **Est. start** uses the local clock, track lengths, and transition settings. Times after a stop are on hold.
 
-**Speed / pitch** adjusts the active deck by up to ±16%. **Key lock** keeps the original pitch while the speed changes. Switch it off for vinyl-style varispeed. **Trim** adjusts the current deck before mixing and resets on the next track. Output settings include stereo or dual mono, and toggles for the platter artwork and rotation. The app reads embedded art from FLAC pictures, ID3 picture tags, M4A cover atoms, and Ogg/Opus picture comments.
+**Speed / pitch** adjusts the active deck by up to ±16%. **Key lock** keeps the original pitch while the speed changes. Switch it off for vinyl-style varispeed. Each deck has its own **Trim** before the mix. Set it while cueing or playing. It resets when you load a different track. Output settings include stereo or dual mono, and toggles for the platter artwork and rotation. The app reads embedded art from FLAC pictures, ID3 picture tags, M4A cover atoms, and Ogg/Opus picture comments.
 
 Drag the program platter clockwise or counterclockwise to scratch the track. The gesture reads the actual audio samples in either direction. Release to resume from the new position if the deck was playing. Scratching needs AudioWorklet support and is available for files up to 12 minutes and 100 MB.
 
-Deck A and Deck B each have a scrolling waveform with a fixed playhead. For tracks up to 12 minutes and 100 MB each waveform shows four seconds on each side. Longer recordings show recent audio as they play. The player uses timestamped mouse and touch movements and fades between normal playback and scratching.
+Deck A and Deck B each have a scrolling waveform with a fixed playhead. Turn off **Settings → Display → Show deck waveforms** to skip drawing and pre-analysis on slower machines. For tracks up to 12 minutes and 100 MB each waveform shows four seconds on each side. Longer recordings show recent audio as they play. The player uses timestamped mouse and touch movements and fades between normal playback and scratching.
+
+On Windows and Linux, **Settings → Display → Use hardware acceleration** lets the desktop renderer use the GPU when supported. It is on by default. Quit Station Pilot fully and reopen it after changing the setting. If the app is in the system tray, use **Quit** from the tray menu.
+
+Use **Settings → Date and time** to choose the date order and 12-hour or 24-hour time. Enable **Show date below the clock** to display the date in the header. The schedule, queue estimates, and playback history use these display formats. Scheduled events follow the workstation’s local time.
 
 In **Schedule → Add event**, search by title or artist, choose the track, and save the event. The same search is available when editing an existing event.
 
@@ -142,7 +151,7 @@ Choose an available audio device in **Output settings**. The device list depends
 
 Use **Settings → Settings backup** to export or import preferences as JSON. This includes master level, output, processor, platter, and automation preferences. Stop playout before importing. If the backed-up audio device is unavailable on this workstation, the current output stays selected. The library, queue, schedules, and history are stored separately.
 
-The optional **Processor** has 20 presets and adjustable controls for high-pass filtering, three-band EQ, compressor threshold, ratio, attack, release, and makeup gain. Select a preset, adjust its controls, and choose **Apply processor** to use it. Roll the mouse wheel over a slider or number field to adjust it. Roll over a focused, closed dropdown to move between choices. An always-on sample-peak limiter targets a −3 dBFS ceiling on browsers with AudioWorklet support. The meter measures the internal program signal after processing and master gain. Transmitter-side processing, modulation, and monitoring remain in the station chain.
+The optional **Processor** has 20 presets and adjustable controls for high-pass filtering, three-band EQ, compressor threshold, ratio, attack, release, and makeup gain. Select a preset, adjust its controls, and choose **Apply processor** to use it. Roll the mouse wheel over a slider or number field to adjust it. Roll over a focused, closed dropdown to move between choices. The always-on sample-peak limiter has adjustable ceiling and release controls in the Processor dialog. It defaults to −3 dBFS and 90 ms. The L and R meters show the program signal after the limiter. The GR bar shows how many dB the limiter is reducing. Transmitter-side processing, modulation, and monitoring remain in the station chain.
 
 ## Storage and operational limits
 

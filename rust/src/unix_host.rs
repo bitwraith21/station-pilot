@@ -1,3 +1,5 @@
+#[cfg(target_os = "linux")]
+use crate::display::HardwareAcceleration;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
@@ -299,6 +301,15 @@ fn send_native_drop(target: &tauri::WebviewWindow, paths: &[PathBuf], x: f64, y:
     ));
 }
 
+#[cfg(target_os = "linux")]
+#[tauri::command]
+fn set_hardware_acceleration(
+    enabled: bool,
+    display: State<'_, HardwareAcceleration>,
+) -> Result<(), String> {
+    display.set_enabled(enabled).map_err(|error| error.to_string())
+}
+
 pub fn main() {
     let home = PathBuf::from(env::var_os("HOME").expect("Home directory is unavailable"));
     let data = if cfg!(target_os = "macos") {
@@ -324,23 +335,48 @@ pub fn main() {
     }
     let _ = fs::remove_file(&reopen);
     let bookmarks = data.join("MusicLinks");
-    tauri::Builder::default()
-        .manage(Library::open(bookmarks).expect("Could not open music links"))
-        .invoke_handler(tauri::generate_handler![pick_sources,list_children,read_music,inspect_link,save_export,donate,open_releases,crate::dock::dock_command])
+    #[cfg(target_os = "linux")]
+    let display = HardwareAcceleration::new(&data);
+    #[cfg(target_os = "linux")]
+    let hardware_acceleration = display.enabled();
+    let builder = tauri::Builder::default()
+        .manage(Library::open(bookmarks).expect("Could not open music links"));
+    #[cfg(target_os = "linux")]
+    let builder = builder.manage(display);
+    builder
+        .invoke_handler(tauri::generate_handler![
+            pick_sources, list_children, read_music, inspect_link, save_export, donate,
+            open_releases, crate::dock::dock_command,
+            #[cfg(target_os = "linux")]
+            set_hardware_acceleration,
+        ])
         .setup(move |app| {
             let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Station Pilot").inner_size(1280.0,850.0).min_inner_size(560.0,480.0)
-                .initialization_script(if cfg!(target_os = "linux") {
-                    "window.stationPilotUnix = true; window.stationPilotLinux = true;"
-                } else {
-                    "window.stationPilotUnix = true;"
-                })
+                .initialization_script("window.stationPilotUnix = true;")
                 .on_navigation(|url| url.scheme()=="tauri" && url.host_str()==Some("localhost"));
-            #[cfg(target_os="linux")]
-            let builder = builder.data_directory(data.join("WebKit")).disable_drag_drop_handler();
+            #[cfg(target_os = "linux")]
+            let builder = builder
+                .initialization_script(format!(
+                    "window.stationPilotLinux = true; window.stationPilotHardwareAcceleration = {hardware_acceleration};"
+                ))
+                .data_directory(data.join("WebKit")).disable_drag_drop_handler();
             #[cfg(target_os="macos")]
             let builder = builder.background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
             let window = builder.build()?;
+            #[cfg(target_os = "linux")]
+            window.with_webview(move |webview| {
+                use webkit2gtk::{HardwareAccelerationPolicy, SettingsExt, WebViewExt};
+
+                if let Some(settings) = webview.inner().settings() {
+                    let policy = if hardware_acceleration {
+                        HardwareAccelerationPolicy::Always
+                    } else {
+                        HardwareAccelerationPolicy::Never
+                    };
+                    settings.set_hardware_acceleration_policy(policy);
+                }
+            })?;
             app.manage(crate::dock::Dock::attach(&window, data.clone())?);
             let app_handle = app.handle().clone();
             std::thread::spawn(move || loop {
