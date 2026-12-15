@@ -1,0 +1,24 @@
+[{
+  "enabled": false, "highpass": 25, "low": 0, "mid": 0, "high": 0, "threshold": -18,
+  "ratio": 3, "attack": 10, "release": 200, "makeup": 0
+},{
+  "Clean broadcast": { "highpass": 35, "threshold": -16, "ratio": 2, "attack": 18 },
+  "FM music": { "highpass": 40, "low": 1, "high": 1, "threshold": -20, "ratio": 2.5, "attack": 12, "release": 180 },
+  "AM speech": { "highpass": 105, "low": -3, "mid": 3, "high": -2, "threshold": -22, "ratio": 3.5, "attack": 6 },
+  "Soft compression": { "threshold": -22, "ratio": 1.5, "attack": 25, "release": 280 },
+  "Speech clarity": { "highpass": 90, "low": -2, "mid": 2, "high": 1, "threshold": -21, "ratio": 2.5 },
+  "News and traffic": { "highpass": 110, "low": -3, "mid": 2.5, "threshold": -24, "ratio": 3, "attack": 6, "release": 150 },
+  "Talk and interviews": { "highpass": 75, "low": -1.5, "mid": 1.5, "threshold": -23, "ratio": 3, "release": 260 },
+  "Station IDs and promos": { "highpass": 60, "low": -1, "mid": 1.5, "high": 1, "threshold": -19, "ratio": 3.5, "attack": 5, "release": 130 },
+  "Acoustic and folk": { "highpass": 40, "low": -0.5, "mid": 1, "high": 1.5, "threshold": -18, "ratio": 1.6, "attack": 24, "release": 260 },
+  "Classical": { "highpass": 28, "threshold": -12, "ratio": 1.3, "attack": 40, "release": 400 },
+  "Jazz": { "highpass": 32, "low": 0.5, "high": 0.5, "threshold": -16, "ratio": 1.5, "attack": 32, "release": 300 },
+  "Adult contemporary": { "highpass": 38, "low": 0.5, "mid": 0.5, "high": 0.5, "threshold": -19, "ratio": 2.2, "attack": 16, "release": 240 },
+  "Pop": { "highpass": 42, "low": 1, "mid": 0.5, "high": 1.5, "threshold": -18, "ratio": 2.5, "attack": 12, "release": 160 },
+  "Rock": { "highpass": 45, "low": 0.5, "mid": 1.5, "threshold": -17, "ratio": 2.4, "attack": 17, "release": 170 },
+  "Dance and electronic": { "highpass": 30, "low": 1.5, "high": 1, "threshold": -19, "ratio": 2.8, "attack": 20, "release": 120 },
+  "Hip-hop and R&B": { "highpass": 30, "low": 1.5, "mid": -0.5, "high": 0.5, "threshold": -18, "ratio": 2.3, "attack": 25, "release": 190 },
+  "Warm music": { "highpass": 35, "low": 1, "high": -1.5, "threshold": -19, "ratio": 1.8, "attack": 22, "release": 270 },
+  "Brighten dull recordings": { "highpass": 50, "low": -0.5, "mid": 0.5, "high": 2.5, "threshold": -16, "ratio": 1.8, "attack": 16 },
+  "Tame harsh recordings": { "highpass": 40, "mid": -1, "high": -2.5, "threshold": -18, "ratio": 2, "attack": 14 },
+  "Reduce rumble": { "highpass": 125, "low": -3, "threshold": -18, "ratio": 1.7, "attack": 20, "release": 240 }}]

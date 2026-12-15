@@ -3,7 +3,7 @@
 const $ = id => document.getElementById(id);
 const initialState = {
   queue: [], events: [],
-  settings: { auto: true, scheduler: false, output: "stereo", sinkId: "", gain: 65, fade: 2, rotation: false,
+  settings: { auto: true, scheduler: false, output: "stereo", sinkId: "", gain: 65, fade: 2, queueHold: 1.5, rotation: false,
     keyLock: true, artwork: true, rotateArtwork: true, checkUpdates: false, showWaveforms: true,
     dateFormat: "system", timeFormat: "system", showClockDate: false,
     processor: PROCESSOR_DEFAULTS, limiter: LIMITER_DEFAULTS }
@@ -22,6 +22,7 @@ let libraryMatches = [];
 let dragged = null;
 let highlightedDrop = null;
 let highlightedRow = null;
+let queueHover = null;
 const audioExtension = /\.(mp3|wav|flac|ogg|oga|opus|m4a|aac|aif|aiff|wma)$/i;
 
 function note(message, error = false) {
@@ -209,10 +210,10 @@ function bindPointerDrag(row, list, id) {
     }
     if (dragged?.row !== row) return;
     event.preventDefault();
-    clearDrop();
     const target = document.elementFromPoint(event.clientX, event.clientY);
     const zone = target?.closest("[data-drop]");
-    if (acceptsTrackDrop(zone)) highlightDrop(zone, { target, clientY: event.clientY });
+    if (acceptsTrackDrop(zone)) highlightDrop(zone, event);
+    else clearDrop();
   });
   row.addEventListener("pointerup", event => {
     if (press?.id !== event.pointerId) return;
@@ -677,6 +678,8 @@ function drawLibrary() {
 }
 
 function clearDrop() {
+  if (queueHover) clearTimeout(queueHover.timer);
+  queueHover = null;
   if (highlightedDrop) highlightedDrop.classList.remove("drop-active");
   if (highlightedRow) delete highlightedRow.dataset.insert;
   highlightedDrop = highlightedRow = null;
@@ -697,7 +700,8 @@ function dropZone(event) {
 }
 
 function dropPosition(event, zone) {
-  if (["A", "B"].includes(zone.dataset.drop)) return { row: null, after: false };
+  if (zone.dataset.drop !== "queue" || (dragged?.list !== "queue" &&
+      (!queueHover || performance.now() < queueHover.due))) return { row: null, after: false };
   const row = zone.contains(event.target) ? event.target.closest("tr[data-entry]") : null;
   if (!row) return { row: null, after: false };
   const bounds = row.getBoundingClientRect();
@@ -705,10 +709,33 @@ function dropPosition(event, zone) {
 }
 
 function highlightDrop(zone, position) {
-  highlightedDrop = zone;
-  zone.classList.add("drop-active");
-  const { row, after } = dropPosition(position, zone);
-  if (row && zone.dataset.drop !== "library") {
+  if (zone !== highlightedDrop) {
+    clearDrop();
+    highlightedDrop = zone;
+    zone.classList.add("drop-active");
+    if (zone.dataset.drop === "queue" && dragged?.list !== "queue") {
+      const delay = state.settings.queueHold * 1000;
+      queueHover = { due: performance.now() + delay };
+      // Pointer capture may deliver no further events while the user holds still.
+      queueHover.timer = setTimeout(() => {
+        if (zone === highlightedDrop && queueHover) {
+          queueHover.due = 0;
+          showInsertion(zone, queueHover);
+        }
+      }, delay);
+    }
+  }
+  const { clientX, clientY } = position;
+  if (queueHover) Object.assign(queueHover, { clientX, clientY });
+  showInsertion(zone, position);
+}
+
+function showInsertion(zone, { clientX, clientY }) {
+  if (highlightedRow) delete highlightedRow.dataset.insert;
+  highlightedRow = null;
+  const target = document.elementFromPoint(clientX, clientY);
+  const { row, after } = dropPosition({ target, clientY }, zone);
+  if (row) {
     highlightedRow = row;
     row.dataset.insert = after ? "after" : "before";
   }
@@ -759,9 +786,9 @@ function bindDrop() {
   document.addEventListener("dragover", event => {
     const external = fileDrag(event);
     if (external || dragged) event.preventDefault();
-    clearDrop();
     const zone = dropZone(event);
     if (!zone || (!external && !acceptsTrackDrop(zone))) {
+      clearDrop();
       if (external || dragged) event.dataTransfer.dropEffect = "none";
       return;
     }
@@ -769,7 +796,7 @@ function bindDrop() {
     highlightDrop(zone, event);
   });
   document.addEventListener("dragleave", event => {
-    if (!event.relatedTarget && event.target === document.documentElement) clearDrop();
+    if (highlightedDrop?.contains(event.target) && !highlightedDrop.contains(event.relatedTarget)) clearDrop();
   });
   document.addEventListener("drop", async event => {
     const external = fileDrag(event);
@@ -1649,6 +1676,8 @@ function bindClockControls() {
 function syncSettingsControls() {
   syncClockControls();
   $("show-waveforms").checked = state.settings.showWaveforms;
+  $("queue-hold").value = state.settings.queueHold;
+  $("queue-hold-value").value = state.settings.queueHold.toFixed(1) + " s";
   $("updates-auto").checked = state.settings.checkUpdates;
   for (const id of ["auto", "key-lock", "scheduler"]) {
     $(id).checked = state.settings[id === "key-lock" ? "keyLock" : id];
@@ -1695,6 +1724,8 @@ function readSettingsBackup(backup) {
   settings.output = check(source?.output, value => value === "stereo" || value === "mono", "program channels");
   settings.sinkId = check(source?.sinkId, value => typeof value === "string" && value.length <= 256, "audio output device");
   settings.gain = check(source?.gain, validNumber(0, 100), "master level");
+  settings.queueHold = check(source?.queueHold ?? initialState.settings.queueHold,
+    validNumber(1, 2, 0.1), "queue hold time");
   settings.fade = check(source?.fade, validNumber(0, 12, 0.5), "transition overlap");
   const processor = $("processor-form").elements;
   settings.processor = {};
@@ -1854,6 +1885,14 @@ function bind() {
   syncSettingsControls();
   bindClockControls();
   bindHardwareAcceleration();
+  const hold = $("queue-hold");
+  hold.disabled = dockShared;
+  hold.addEventListener("input", () => {
+    state.settings.queueHold = Number(hold.value);
+    $("queue-hold-value").value = state.settings.queueHold.toFixed(1) + " s";
+    save();
+    publishDockLibrary();
+  });
   const waveforms = $("show-waveforms");
   waveforms.disabled = dockShared;
   waveforms.addEventListener("change", () => {

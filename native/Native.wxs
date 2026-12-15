@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="Station Pilot"
+           Language="1033" Version="0.5.0" Manufacturer="Station Pilot"
+           UpgradeCode="{1E3A5079-04C7-44E5-BB6C-48E9E2438740}">
+    <Package InstallerVersion="500" Platform="x64" Compressed="yes" InstallScope="perUser"
+             InstallPrivileges="limited" Description="Station Pilot radio playout" />
+    <MediaTemplate EmbedCab="yes"/>
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of Station Pilot is already installed." />
+    <Property Id="REINSTALLMODE" Value="emus" />
+    
+    <Property Id="PILOTUPDATE" Secure="yes" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Icon Id="StationPilotIcon" SourceFile="$(var.Source)\packaging\windows\StationPilot.ico" />
+    <Property Id="ARPPRODUCTICON" Value="StationPilotIcon" />
+    <Property Id="REBOOT" Value="ReallySuppress" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch Station Pilot" />
+    <CustomAction Id="LaunchStationPilot" FileKey="LauncherExe" ExeCommand="" Return="asyncNoWait" />
+    <UI>
+      <UIRef Id="WixUI_Common" />
+      <DialogRef Id="ExitDialog" />
+      <DialogRef Id="ProgressDlg" />
+      <Dialog Id="PilotWelcome" Width="370" Height="270" Title="Station Pilot Setup">
+        <Control Id="Title" Type="Text" X="24" Y="28" Width="322" Height="24"
+                 Text="Station Pilot Setup" />
+        <Control Id="Description" Type="Text" X="24" Y="66" Width="322" Height="45"
+                 Text="Click Install to install or update Station Pilot for your Windows account." />
+        <Control Id="Install" Type="PushButton" X="230" Y="242" Width="56" Height="17" Default="yes" Text="Install">
+          <Publish Event="EndDialog" Value="Return">1</Publish>
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="302" Y="242" Width="56" Height="17" Cancel="yes" Text="Cancel">
+          <Publish Event="EndDialog" Value="Exit">1</Publish>
+        </Control>
+      </Dialog>
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchStationPilot" Order="1">WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed</Publish>
+      <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="2">1</Publish>
+      <InstallUISequence>
+        <Show Dialog="PilotWelcome" Before="ProgressDlg">NOT Installed AND NOT RESUME</Show>
+        <Show Dialog="ProgressDlg" Before="ExecuteAction">NOT Installed</Show>
+        <Show Dialog="ExitDialog" OnExit="success">NOT Installed</Show>
+      </InstallUISequence>
+    </UI>
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="AppDir" Name="StationPilotNative">
+          <Component Id="Studio" Guid="{24BB387D-D4C9-4A28-9990-D3C973C65BCC}" Win64="no">
+            <File Id="LauncherExe" Name="StationPilotNative.exe" Source="$(var.Bundle)\station-pilot-native.exe"/>
+            <File Id="Notices" Source="$(var.Bundle)\ThirdPartyNotices.txt"/>
+            <File Id="License" Source="$(var.Source)\LICENSE"/>
+            <RemoveFolder Id="RemoveApp" On="uninstall"/>
+            <RegistryValue Root="HKCU" Key="Software\StationPilotNative" Name="App" Type="integer" Value="1" KeyPath="yes"/>
+          </Component>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Component Id="Shortcut" Guid="{880D1467-E2F9-456C-B033-ECFD76695983}" Win64="no">
+          <Shortcut Id="OpenApp" Name="Station Pilot" Target="[#LauncherExe]" WorkingDirectory="AppDir" Icon="StationPilotIcon"/>
+          <RegistryValue Root="HKCU" Key="Software\StationPilotNative" Name="Menu" Type="integer" Value="1" KeyPath="yes"/>
+        </Component>
+      </Directory>
+    </Directory>
+    <Feature Id="Complete" Title="Station Pilot" Level="1">
+      <ComponentRef Id="Studio"/>
+      <ComponentRef Id="Shortcut"/>
+    </Feature>
+    <InstallExecuteSequence>
+      <Custom Action="LaunchStationPilot" After="InstallFinalize">PILOTUPDATE="1" AND NOT Installed</Custom>
+    </InstallExecuteSequence>
+  </Product>
+</Wix>

@@ -86,6 +86,17 @@ Turn on **Share this app’s settings and linked music** to mirror the desktop l
 
 Choose **Keep running in the system tray** or **Ask every time** to keep the server available when closing the window. The tray menu can show or quit Station Pilot. Quitting shuts down the dock server. Tray availability on Linux depends on the desktop environment.
 
+### OBS dock compatibility during the native Rust migration
+
+The desktop rewrite must keep the dock as a full player rendered by OBS's built-in browser engine. Keep the HTML, CSS, JavaScript, and WebAssembly assets available to OBS through the optional Rust server. The native desktop player must work with the server disabled and without an embedded browser.
+
+Use these checks when upgrading from 0.4.12 on Windows, macOS, and Linux.
+
+1. Retain the saved port and private URL token in `DockSettings.json`. Open the existing OBS dock without editing its URL. If the port is occupied, report the conflict before changing the saved address.
+2. With sharing enabled, change a linked folder and a preference on the desktop. Verify that OBS reflects both while keeping its own decks, queue, schedule, history, and browser audio output. Cue and play a song in OBS without changing desktop playback.
+3. With sharing disabled, link a different folder in OBS. Switch to shared mode and back, then restart both apps. Verify the separate library, settings, and queue return. Preserve the existing OBS browser storage names and `ObsMusicLinks` file grants.
+4. Keep the dock available while Station Pilot runs in the tray. Verify that disabling the dock or quitting the desktop app stops the loopback listener and that the desktop player works with OBS closed.
+
 ## Run from source
 
 Use a current Chrome, Edge, Firefox, or Safari browser and Python 3. Open a terminal in this folder and run:

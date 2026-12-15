@@ -1,0 +1,70 @@
+# Station Pilot 0.5.0
+
+This 0.5.0 test build uses Rust for the desktop and audio engine. Keep 0.4.12 available for rollback. Validate the build off air before using it for a broadcast.
+
+## Install
+
+- Windows x64 users can run Station-Pilot-0.5.0-Windows-x64.msi. The per-user installer includes an optional launch checkbox. Use `msiexec /i Station-Pilot-0.5.0-Windows-x64.msi /qn /norestart` for unattended setup.
+- On Linux Mint 21 or later and Ubuntu 22.04 or later, use `sudo apt install ./station-pilot_0.5.0_amd64.deb`. For the AppImage, mark it executable and launch it on an x64 system with the same runtime libraries. Use `--appimage-extract-and-run` if FUSE is unavailable.
+- On macOS or Linux, from the extracted source root run `sh native/install.sh`. This builds on the current machine and needs internet for missing tools and packages. The macOS path creates a local ad-hoc signed app in ~/Applications. It has not been compiled on a Mac here.
+
+The Linux build uses GTK 3 and AppIndicator for the tray, libxdo, libxkbcommon-x11, OpenGL/EGL, ALSA and ALSA plugins. The Debian installer declares these packages. Tray availability depends on the desktop environment. The app needs working graphics and audio drivers. No WebView2, WebKitGTK, Tauri or bundled Chromium is used for the desktop.
+
+Quit before upgrading. Uninstall the MSI in Windows Settings or run `sudo apt remove station-pilot-native` for the DEB. Both retain your profile. Remove an AppImage by deleting that executable. For a source install, run `sh native/install.sh --uninstall` and select whether to retain the profile.
+
+## Graphics recovery
+
+The native display needs OpenGL 2.0 or newer, including in software mode. On Windows and Linux, clearing **Prefer hardware acceleration** requests software rendering at the next start. If the software renderer fails to initialize, the app retries once with automatic graphics. If the driver exits abruptly, open the app again. A successful recovery restores the graphics preference. The library and queue stay in place.
+
+To force automatic graphics on this build, quit Station Pilot and run the command for your platform.
+
+- Windows PowerShell — `& "$env:LOCALAPPDATA\StationPilotNative\StationPilotNative.exe" --reset-graphics`
+- Linux — `station-pilot-native --reset-graphics` or pass the same flag to the AppImage.
+- macOS — `"$HOME/Applications/Station Pilot.app/Contents/MacOS/station-pilot-native" --reset-graphics`. macOS uses automatic graphics.
+
+If automatic graphics also fails, check that the graphics driver in the current desktop session provides OpenGL 2.0 or newer. To reduce rendering work while keeping acceleration available, turn off Deck waveforms or Rotate platters in Settings.
+
+## Move from 0.4.12
+
+1. In 0.4.12 export your settings and linked music to JSON. Quit the old app, including the tray process, so its OBS port is free.
+2. Start Station Pilot. Open Settings, choose Import JSON, review the files, and locate missing originals if needed. Use a trusted backup. Restore replaces the native profile, so export it first if you already have native data.
+3. Open Output and choose a device. Done switches and saves the output, even while playing. Apply output switches without closing the dialog. The connected device and sample rate appear in green. Test output applies the selection and plays a tone while both decks are idle. Changing devices can briefly interrupt playback. Check routing off air before a broadcast.
+4. Check the queue, schedule, categories and any offline drives before going on air. The old JSON export omits queue, schedule and history. The native JSON profile includes these. Legacy browser-only handles and copied audio may need relinking. Scanning a folder creates links to originals.
+
+Native data lives under the existing user data directory in a separate Native subfolder. The database is studio.sqlite. The dock preferences and independent file grants are copied on first launch when available.
+
+- Windows — %LOCALAPPDATA%/StationPilot/Data/Native
+- macOS — ~/Library/Application Support/Station Pilot/data/Native
+- Linux — $XDG_DATA_HOME/station-pilot/data/Native or ~/.local/share/station-pilot/data/Native
+
+## Playout
+
+- Drag audio or folders to the library to preview the import. Embedded artist and title tags take priority. The filename fallback expects Title - Artist. Use Swap titles and artists to reverse the preview.
+- Click multiple rows or Shift-click a range. Drag to the queue, a deck or a platter. A deck drop replaces the previous track and stays cued. Additional tracks go to the front of the queue. A direct drop onto the queue or deck skips the library confirmation.
+- Take next and Auto advance alternate Deck A → B → A. If the opposite deck is cued, playback starts from its current position with its pitch and trim. An empty deck takes the first queued song. The outgoing deck fades down as the other takes over. A handoff centers the manual crossfader. Adjust the overlap under Output → Transition overlap. Short tracks can shorten the fade.
+- Once the outgoing deck is silent, its old track clears and the next queued track fades into view, marked CUED • NEXT. It stays silent until played. Its row remains in the queue until playback starts. Changing the first row updates the automatic cue. Dropping a different song on the deck gives it priority.
+- Drop new tracks anywhere on the queue to append them. To insert between songs, keep dragging over the queue until the green line appears. Move the line to the desired position and release. Leaving the queue restarts the timer. Reordering tracks already in the queue is immediate.
+- Settings → Playout queue → Hold to insert defaults to 1.5 seconds. Choose 1.0 to 2.0 seconds in 0.1-second steps. JSON backups include the delay. The shared OBS dock follows the desktop setting and a separate dock has its own control.
+- Eject clears the track, artwork and waveform. A playing deck asks for confirmation and continues playing while you decide. Choose Stop and eject to cut off the track or Cancel to keep playing. Cued and stopped decks eject immediately. Linked files and queue entries stay intact.
+- If both decks are playing, Take next fades out the program deck and continues the other at its current position. Auto advance waits for a free deck. Rotation uses eligible tracks in title order when the queue is empty. Right-click a queue row for stop markers. A stop marker cues the next track without starting it.
+- Station Pilot scans both channels of queued and rotation tracks before playback. For leading silence of at least half a second, playback starts about 40 ms before the first sustained audio at or above −60 dBFS. Very quiet openings below that level can be skipped. History records skipped time. Fully silent files are skipped. Manual deck drops retain the original start, and source files stay unchanged.
+- Est. Start updates every second while idle, assuming you press Play now. The first queued track starts immediately on an empty deck. A cued or paused track plays its remaining time first, allowing for speed and overlap. The second line shows the offset from Play while idle and counts down during playback. Start times stay steady during normal playback and recalculate after a seek. A dash means the start depends on a stop marker or an unknown duration.
+- Use the wheel over pitch, trim and processor sliders. Drag the waveform to seek or the platter to scratch. Key lock uses overlapping audio grains. It can introduce artifacts, especially on transients.
+- Processor offers 20 presets, EQ, high-pass filtering, compression and a stereo-linked sample peak limiter. The LIM meter reads gain reduction in dB. This is not a true-peak or broadcast compliance meter.
+- Schedule inserts at the front of the queue in local time while the app runs. Weekly, monthly and yearly events match the start date. A nonexistent calendar date is skipped. History retains up to 10,000 entries.
+- Windows supports opt-in update checks against bitwraith21/station-pilot on GitHub. A newer stable release requires a matching Station-Pilot-X.Y.Z-Windows-x64.msi and SHA-256 digest. Download and installation require explicit confirmation. Only the check can run automatically.
+
+## OBS
+
+In Settings enable the local dock and apply. Copy the private URL to OBS Custom Browser Docks on the same computer. The URL contains a private token. Avoid showing it on air. Keep the same port to retain the OBS browser storage origin.
+
+The browser interface, Web Audio player and WebAssembly DSP run inside OBS. Sharing mirrors library and supported preferences while preserving separate queues, history and playback. Separate mode keeps independent links. Quitting Station Pilot stops its loopback service. The desktop player can run with the dock turned off.
+
+## Develop
+
+Run `cargo test --release --locked` or `cargo run --release --locked` from this native directory with a recent stable Rust toolchain. Keep the repository layout intact. The web files and pilot_dsp.wasm one directory up are embedded only for the optional OBS dock. The native audio path uses CPAL and Symphonia with a bounded decode window and a separate mixing thread. The interface uses egui and eframe. SQLite stores a serialized native profile.
+
+Use `./build-windows.ps1 -WixDir C:\path\to\wix3` with WiX 3, Rust and a Windows resource compiler. Use `bash native/build-linux.sh` on an x64 Debian-based build host with dpkg-dev and the development packages in install.sh. The packaging script verifies the pinned AppImage tool checksum.
+
+Playback targets local MP3, PCM WAV, FLAC, Ogg Vorbis, AAC/M4A, ALAC and AIFF sources supported by the decoder. WMA and Opus are not included. Only WAV and FLAC received playback checks here. Linux uses ALSA devices and system plugins for PulseAudio or PipeWire. A physical Mint system, HDMI routing, sustained unattended operation, a live OBS session, macOS and live application upgrades still need validation.
+
