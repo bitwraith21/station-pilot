@@ -1985,8 +1985,24 @@ impl Studio {
     }
 
     fn hide(&mut self, ctx: &Context) {
-        self.hidden = true;
         self.panel = Panel::None;
+        #[cfg(windows)]
+        if !self
+            .tray
+            .as_mut()
+            .is_some_and(crate::tray::Tray::start_timer)
+        {
+            self.note("Tray unavailable. Minimized to the taskbar instead.");
+            ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
+            return;
+        }
+        #[cfg(target_os = "linux")]
+        if crate::tray::wayland_only() {
+            // Keep the UI live so a restore from the compositor's dock works.
+            ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
+            return;
+        }
+        self.hidden = true;
         ctx.send_viewport_cmd(ViewportCommand::Visible(false));
     }
     fn quit(&mut self, ctx: &Context) {
@@ -1995,20 +2011,35 @@ impl Studio {
         ctx.send_viewport_cmd(ViewportCommand::Close);
     }
     fn tray_events(&mut self, ctx: &Context) {
-        #[cfg(target_os = "linux")]
-        while gtk::events_pending() {
-            gtk::main_iteration_do(false);
+        use crate::tray::Action;
+        if self.quitting {
+            return;
         }
-        while let Ok(event) = tray_icon::menu::MenuEvent::receiver().try_recv() {
-            if event.id.as_ref() == "quit" {
-                self.quit(ctx)
-            } else {
-                self.hidden = false;
-                ctx.send_viewport_cmd(ViewportCommand::Visible(true));
-                ctx.send_viewport_cmd(ViewportCommand::Focus);
+        let action = self.tray.as_ref().and_then(|tray| tray.take());
+        if action == Some(Action::Quit) {
+            self.quit(ctx);
+            return;
+        }
+        let close = ctx.input(|i| i.viewport().close_requested());
+        if self.activation.take() || action == Some(Action::Open) {
+            if close {
+                ctx.send_viewport_cmd(ViewportCommand::CancelClose);
             }
+            if self.panel == Panel::Close {
+                self.panel = Panel::None;
+            }
+            self.hidden = false;
+            #[cfg(windows)]
+            if let Some(tray) = &mut self.tray {
+                tray.stop_timer();
+            }
+            ctx.send_viewport_cmd(ViewportCommand::Visible(true));
+            ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
+            ctx.send_viewport_cmd(ViewportCommand::Focus);
+            ctx.request_repaint();
+            return;
         }
-        if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {
+        if close {
             match self.dock_status["closeAction"].as_str() {
                 Some("tray") if self.tray.is_some() => {
                     ctx.send_viewport_cmd(ViewportCommand::CancelClose);
@@ -2271,17 +2302,8 @@ fn drop_position() -> Option<Pos2> {
         }
     }
     #[cfg(target_os = "linux")]
-    if std::env::var_os("WAYLAND_DISPLAY").is_none() {
-        use gtk::gdk::prelude::*;
-        let display = gtk::gdk::Display::default()?;
-        let pointer = display.default_seat()?.pointer()?;
-        let (_, x, y) = pointer.position();
-        let scale = display
-            .primary_monitor()
-            .map(|m| m.scale_factor())
-            .unwrap_or(1);
-        return Some(pos2((x * scale) as f32, (y * scale) as f32));
-    }
+    return crate::tray::cursor();
+    #[cfg(not(target_os = "linux"))]
     None
 }
 fn row_bg(p: &Painter, r: Rect, selected: bool, hover: bool) {

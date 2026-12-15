@@ -155,7 +155,11 @@ fn release_asset(tag: &str) -> Result<(Asset, String, String)> {
     if release.tag_name != tag || release.draft || release.prerelease {
         return Err(fail("This release is unavailable for in-app installation.").into());
     }
-    for suffix in ["-Windows-x64.msi", "-Windows-x64-Native.msi"] {
+    #[cfg(target_arch = "aarch64")]
+    let suffixes = ["-Windows-arm64.msi"];
+    #[cfg(target_arch = "x86_64")]
+    let suffixes = ["-Windows-x64.msi", "-Windows-x64-Native.msi"];
+    for suffix in suffixes {
         let name = format!("Station-Pilot-{numeric}{suffix}");
         let path = format!("/{REPOSITORY}/releases/download/{tag}/{name}");
         if let Some(index) = release.assets.iter().position(|asset| {
@@ -174,7 +178,10 @@ fn release_asset(tag: &str) -> Result<(Asset, String, String)> {
             return Ok((asset, path, hash));
         }
     }
-    Err(fail("This release has no Windows x64 installer with a GitHub SHA-256 checksum.").into())
+    Err(
+        fail("No verified Windows installer for this architecture was found in this release.")
+            .into(),
+    )
 }
 
 pub fn download(tag: &str, path: &Path, mut progress: impl FnMut(u64, u64)) -> Result<()> {

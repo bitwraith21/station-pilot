@@ -80,6 +80,7 @@ Type=Application
 Name=Station Pilot
 Exec="$dest"
 Icon=station-pilot-native
+StartupWMClass=station-pilot-native
 Categories=AudioVideo;Audio;
 Terminal=false
 EOF

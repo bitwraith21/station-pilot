@@ -273,7 +273,8 @@ pub struct Studio {
     pub share: bool,
     pub enabled: bool,
     pub close_action: String,
-    pub tray: Option<tray_icon::TrayIcon>,
+    pub tray: Option<crate::tray::Tray>,
+    pub activation: crate::tray::Activation,
     pub quitting: bool,
     pub hidden: bool,
     pub dirty: bool,
@@ -299,12 +300,7 @@ pub struct Studio {
     pub history_filter: String,
 }
 impl Studio {
-    pub fn new(
-        db: Database,
-        data: Profile,
-        tray: Option<tray_icon::TrayIcon>,
-        dir: PathBuf,
-    ) -> Self {
+    pub fn new(db: Database, data: Profile, tray: Option<crate::tray::Tray>, dir: PathBuf) -> Self {
         let mut mix = Mixer::default();
         mix.config = data.settings.mix(0.);
         let mixer = Arc::new(Mutex::new(mix));
@@ -313,6 +309,7 @@ impl Studio {
         let output = Output::open(mixer.clone(), &device)
             .map_err(|e| status = e)
             .ok();
+        let activation = crate::tray::Activation::new(&dir);
         let dock = Dock::attach(dir, tray.is_some());
         let v = dock.execute(Command::Status).unwrap();
         let enabled = v["enabled"] == true;
@@ -375,6 +372,7 @@ impl Studio {
             enabled,
             close_action,
             tray,
+            activation,
             quitting: false,
             hidden: false,
             dirty: false,

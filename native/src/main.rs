@@ -25,32 +25,11 @@ fn pick(folder: bool) -> Vec<PathBuf> {
     }
 }
 mod studio;
+mod tray;
 mod ui;
 use std::fs;
 fn icon() -> eframe::egui::IconData {
     eframe::icon_data::from_png_bytes(include_bytes!("../../icon.png")).unwrap()
-}
-fn tray(ctx: &eframe::egui::Context) -> Option<tray_icon::TrayIcon> {
-    use tray_icon::{
-        menu::{Menu, MenuEvent, MenuItem},
-        Icon, TrayIconBuilder,
-    };
-    #[cfg(target_os = "linux")]
-    gtk::init().ok()?;
-    let ico = icon();
-    let image = Icon::from_rgba(ico.rgba, ico.width, ico.height).ok()?;
-    let menu = Menu::new();
-    let show = MenuItem::with_id("show", "Open Station Pilot", true, None);
-    let quit = MenuItem::with_id("quit", "Quit Station Pilot", true, None);
-    menu.append_items(&[&show, &quit]).ok()?;
-    let _ = MenuEvent::receiver();
-    ctx.request_repaint();
-    TrayIconBuilder::new()
-        .with_icon(image)
-        .with_menu(Box::new(menu))
-        .with_tooltip("Station Pilot")
-        .build()
-        .ok()
 }
 fn run() -> Result<(), String> {
     let dir = model::base().join("Native");
@@ -62,8 +41,13 @@ fn run() -> Result<(), String> {
         .write(true)
         .open(dir.join("session.lock"))
         .map_err(|e| e.to_string())?;
-    fs2::FileExt::try_lock_exclusive(&lock)
-        .map_err(|_| "Station Pilot is running. Check the system tray.".to_string())?;
+    if let Err(err) = fs2::FileExt::try_lock_exclusive(&lock) {
+        if err.raw_os_error() == fs2::lock_contended_error().raw_os_error() {
+            return tray::request_open(&dir)
+                .map_err(|e| format!("Could not reopen Station Pilot. {e}"));
+        }
+        return Err(err.to_string());
+    }
     if !dir.join("DockSettings.json").exists() {
         // Copy only the legacy dock configuration and its opaque grants, never the web profile.
         let old = model::base();
@@ -107,6 +91,8 @@ fn run() -> Result<(), String> {
             .with_icon(icon()),
         ..Default::default()
     };
+    #[cfg(target_os = "linux")]
+    let opts = tray::linux_window(opts);
     let result = eframe::run_native(
         "Station Pilot",
         opts,
@@ -114,7 +100,7 @@ fn run() -> Result<(), String> {
             ready.set(true);
             let saved = mode.ready(&dir, &db, &mut profile);
             ui::theme(&cc.egui_ctx);
-            let tray = tray(&cc.egui_ctx);
+            let tray = tray::Tray::start(&cc.egui_ctx);
             let mut app = studio::Studio::new(db, profile, tray, dir);
             if mode == graphics::Mode::Recover {
                 let message = saved.err().unwrap_or_else(|| {
@@ -129,6 +115,9 @@ fn run() -> Result<(), String> {
 
                 if let Ok(handle) = cc.window_handle() {
                     if let RawWindowHandle::Win32(h) = handle.as_raw() {
+                        if let Some(tray) = &mut app.tray {
+                            tray.window = Some(h.hwnd);
+                        }
                         app.media = media_keys::WindowsMedia::attach(
                             app.tx.clone(),
                             windows::Win32::Foundation::HWND(h.hwnd.get() as _),

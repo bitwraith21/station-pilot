@@ -13,7 +13,12 @@ fn main() {
                 .arg("native.rc")
                 .status()
         } else {
-            Command::new("windres")
+            let compiler = if env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("aarch64") {
+                "aarch64-w64-mingw32-windres"
+            } else {
+                "windres"
+            };
+            Command::new(compiler)
                 .args(["-i", "native.rc", "-O", "coff", "-o"])
                 .arg(&res)
                 .status()

@@ -4,11 +4,19 @@ This 0.5.0 test build uses Rust for the desktop and audio engine. Keep 0.4.12 av
 
 ## Install
 
-- Windows x64 users can run Station-Pilot-0.5.0-Windows-x64.msi. The per-user installer includes an optional launch checkbox. Use `msiexec /i Station-Pilot-0.5.0-Windows-x64.msi /qn /norestart` for unattended setup.
-- On Linux Mint 21 or later and Ubuntu 22.04 or later, use `sudo apt install ./station-pilot_0.5.0_amd64.deb`. For the AppImage, mark it executable and launch it on an x64 system with the same runtime libraries. Use `--appimage-extract-and-run` if FUSE is unavailable.
+- On Windows, choose Station-Pilot-0.5.0-Windows-arm64.msi for Snapdragon or Station-Pilot-0.5.0-Windows-x64.msi for Intel and AMD PCs. Use one architecture per installation. The per-user installer includes an optional launch checkbox. For unattended setup, use `msiexec /i Station-Pilot-0.5.0-Windows-arm64.msi /qn /norestart` or substitute the x64 filename.
+- On Ubuntu 22.04 or a compatible Linux desktop, check `dpkg --print-architecture`. For arm64 run `sudo apt install ./station-pilot_0.5.0_arm64.deb`. For amd64 use `sudo apt install ./station-pilot_0.5.0_amd64.deb`. Alternatively, mark the matching Linux-arm64 or Linux-x64 AppImage executable and launch it with the same system libraries. Use `--appimage-extract-and-run` if FUSE is unavailable. A 32-bit ARM installation cannot run the ARM64 build.
 - On macOS or Linux, from the extracted source root run `sh native/install.sh`. This builds on the current machine and needs internet for missing tools and packages. The macOS path creates a local ad-hoc signed app in ~/Applications. It has not been compiled on a Mac here.
 
 The Linux build uses GTK 3 and AppIndicator for the tray, libxdo, libxkbcommon-x11, OpenGL/EGL, ALSA and ALSA plugins. The Debian installer declares these packages. Tray availability depends on the desktop environment. The app needs working graphics and audio drivers. No WebView2, WebKitGTK, Tauri or bundled Chromium is used for the desktop.
+
+### Dock and system tray
+
+Use the window's minimize button to keep it in the taskbar or dock. **Keep in tray** deliberately hides it on Windows and X11. To restore the window, use **Open Station Pilot** in the tray menu or launch the same app again. On Windows a left click on the tray icon also restores the window. **Quit Station Pilot** ends playback and disconnects the OBS dock.
+
+On Mint, install the DEB for a registered launcher. If upgrading a 0.5.0 preview, use `sudo apt install --reinstall ./station-pilot_0.5.0_amd64.deb` on Intel or AMD. For ARM64 use the arm64 package. If an old pin still points to a different executable, remove the pin and pin the new launcher from the applications menu.
+
+Station Pilot uses X11 or XWayland when available for reliable hiding and restoring. On a Wayland-only desktop the compositor controls restoration, so **Keep in tray** minimizes the window. Use the desktop overview or dock to bring it back.
 
 Quit before upgrading. Uninstall the MSI in Windows Settings or run `sudo apt remove station-pilot-native` for the DEB. Both retain your profile. Remove an AppImage by deleting that executable. For a source install, run `sh native/install.sh --uninstall` and select whether to retain the profile.
 
@@ -52,7 +60,7 @@ Native data lives under the existing user data directory in a separate Native su
 - Use the wheel over pitch, trim and processor sliders. Drag the waveform to seek or the platter to scratch. Key lock uses overlapping audio grains. It can introduce artifacts, especially on transients.
 - Processor offers 20 presets, EQ, high-pass filtering, compression and a stereo-linked sample peak limiter. The LIM meter reads gain reduction in dB. This is not a true-peak or broadcast compliance meter.
 - Schedule inserts at the front of the queue in local time while the app runs. Weekly, monthly and yearly events match the start date. A nonexistent calendar date is skipped. History retains up to 10,000 entries.
-- Windows supports opt-in update checks against bitwraith21/station-pilot on GitHub. A newer stable release requires a matching Station-Pilot-X.Y.Z-Windows-x64.msi and SHA-256 digest. Download and installation require explicit confirmation. Only the check can run automatically.
+- Windows supports opt-in update checks against bitwraith21/station-pilot on GitHub. Upload Station-Pilot-X.Y.Z-Windows-arm64.msi and Station-Pilot-X.Y.Z-Windows-x64.msi to support both architectures. Each build checks for its own installer and a GitHub SHA-256 digest. Download and installation require explicit confirmation. Only the check can run automatically.
 
 ## OBS
 
@@ -64,7 +72,31 @@ The browser interface, Web Audio player and WebAssembly DSP run inside OBS. Shar
 
 Run `cargo test --release --locked` or `cargo run --release --locked` from this native directory with a recent stable Rust toolchain. Keep the repository layout intact. The web files and pilot_dsp.wasm one directory up are embedded only for the optional OBS dock. The native audio path uses CPAL and Symphonia with a bounded decode window and a separate mixing thread. The interface uses egui and eframe. SQLite stores a serialized native profile.
 
-Use `./build-windows.ps1 -WixDir C:\path\to\wix3` with WiX 3, Rust and a Windows resource compiler. Use `bash native/build-linux.sh` on an x64 Debian-based build host with dpkg-dev and the development packages in install.sh. The packaging script verifies the pinned AppImage tool checksum.
+Use `./build-windows.ps1 -WixDir C:\path\to\wix3` with WiX 3.14, Rust and a Windows resource compiler. For Windows ARM64, add `-Architecture arm64`. An x64 GNU Rust host can cross-compile with LLVM-MinGW. Put its bin directory after the x64 GNU compiler on PATH. In PowerShell run the following from the native directory.
+
+```powershell
+rustup target add aarch64-pc-windows-gnullvm
+$env:CC_aarch64_pc_windows_gnullvm = "aarch64-w64-mingw32-clang"
+$env:AR_aarch64_pc_windows_gnullvm = "aarch64-w64-mingw32-ar"
+$env:CARGO_TARGET_AARCH64_PC_WINDOWS_GNULLVM_LINKER = "aarch64-w64-mingw32-clang"
+./build-windows.ps1 -WixDir C:\path\to\wix3 -Architecture arm64
+```
+
+Run `bash native/build-linux.sh` from the repository root on an ARM64 or x64 Debian-based host with dpkg-dev and the development packages in install.sh. The script selects the host packaging tool and checks the executable and AppImage runtime against the target architecture. Cross-compiling Linux ARM64 on x64 requires the Rust target aarch64-unknown-linux-gnu, the corresponding GCC cross toolchain, and ARM64 GTK, ALSA and tray development libraries in a separate sysroot. For a sysroot at /opt/pilot-cross/sysroot use the following.
+
+```bash
+rustup target add aarch64-unknown-linux-gnu
+export CARGO_BUILD_TARGET=aarch64-unknown-linux-gnu
+export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc
+export CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc
+export AR_aarch64_unknown_linux_gnu=aarch64-linux-gnu-ar
+sysroot=/opt/pilot-cross/sysroot
+libs=$sysroot/usr/lib/aarch64-linux-gnu
+export PKG_CONFIG_SYSROOT_DIR_aarch64_unknown_linux_gnu=$sysroot
+export PKG_CONFIG_LIBDIR_aarch64_unknown_linux_gnu=$libs/pkgconfig:$sysroot/usr/share/pkgconfig
+export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-L native=$libs -L native=$sysroot/lib/aarch64-linux-gnu -C link-arg=--sysroot=$sysroot -C link-arg=-Wl,-rpath-link,$libs:$sysroot/lib/aarch64-linux-gnu"
+bash native/build-linux.sh
+```
 
 Playback targets local MP3, PCM WAV, FLAC, Ogg Vorbis, AAC/M4A, ALAC and AIFF sources supported by the decoder. WMA and Opus are not included. Only WAV and FLAC received playback checks here. Linux uses ALSA devices and system plugins for PulseAudio or PipeWire. A physical Mint system, HDMI routing, sustained unattended operation, a live OBS session, macOS and live application upgrades still need validation.
 

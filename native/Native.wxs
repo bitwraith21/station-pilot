@@ -3,7 +3,7 @@
   <Product Id="*" Name="Station Pilot"
            Language="1033" Version="0.5.0" Manufacturer="Station Pilot"
            UpgradeCode="{1E3A5079-04C7-44E5-BB6C-48E9E2438740}">
-    <Package InstallerVersion="500" Platform="x64" Compressed="yes" InstallScope="perUser"
+    <Package InstallerVersion="500" Platform="$(sys.BUILDARCH)" Compressed="yes" InstallScope="perUser"
              InstallPrivileges="limited" Description="Station Pilot radio playout" />
     <MediaTemplate EmbedCab="yes"/>
     <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of Station Pilot is already installed." />

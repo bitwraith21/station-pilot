@@ -22,6 +22,8 @@ webbrowser="1"
 crossbeam-channel="0.5"
 [target.'cfg(target_os="linux")'.dependencies]
 gtk="0.18"
+winit={version="0.30",default-features=false,features=["x11"]}
+x11rb="0.13"
 
 [target.'cfg(windows)'.dependencies]
 windows={ version="0.62",features=["Win32_Networking_WinHttp","Foundation","Media","Win32_System_WinRT"] }
