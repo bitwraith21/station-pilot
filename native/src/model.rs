@@ -38,9 +38,19 @@ pub fn date(t: chrono::DateTime<Local>, settings: &Settings) -> String {
     })
     .to_string()
 }
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum AppTheme {
+    #[default]
+    Dark,
+    Light,
+    System,
+}
+
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
+    pub theme: AppTheme,
     pub auto: bool,
     pub scheduler: bool,
     pub output: String,
@@ -64,6 +74,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            theme: AppTheme::Dark,
             auto: true,
             scheduler: false,
             output: "stereo".into(),

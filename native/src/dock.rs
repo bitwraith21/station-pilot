@@ -75,6 +75,7 @@ struct Link {
 struct Remote {
     directory: PathBuf,
     shared: AtomicBool,
+    light_theme: AtomicBool,
     picking: AtomicBool,
     snapshot: Mutex<Option<Snapshot>>,
 }
@@ -116,6 +117,7 @@ impl Dock {
             remote: Arc::new(Remote {
                 directory,
                 shared: AtomicBool::new(preferences.shared),
+                light_theme: AtomicBool::new(false),
                 picking: AtomicBool::new(false),
                 snapshot: Mutex::new(None),
             }),
@@ -131,6 +133,11 @@ impl Dock {
             }
         }
         dock
+    }
+    // Send appearance with the small poll response. An OS theme change must
+    // not trigger a library rescan or reconfigure the dock's audio engine.
+    pub fn set_light_theme(&self, light: bool) {
+        self.remote.light_theme.store(light, Ordering::Relaxed);
     }
     pub fn execute(&self, command: Command) -> Result<Value, String> {
         match command {
@@ -469,13 +476,19 @@ impl Remote {
             return json!({ "shared": false, "revision": "" });
         }
         let snapshot = self.snapshot.lock().unwrap();
-        match snapshot.as_ref() {
-            Some(snapshot) if snapshot.revision != known_revision => {
-                json!({ "shared": true, "revision": snapshot.revision, "snapshot": snapshot.profile })
+        let theme = if self.light_theme.load(Ordering::Relaxed) {
+            "light"
+        } else {
+            "dark"
+        };
+        let mut reply = json!({ "shared": true, "revision": "", "desktopTheme": theme });
+        if let Some(snapshot) = snapshot.as_ref() {
+            reply["revision"] = json!(snapshot.revision);
+            if snapshot.revision != known_revision {
+                reply["snapshot"] = snapshot.profile.clone();
             }
-            Some(snapshot) => json!({ "shared": true, "revision": snapshot.revision }),
-            None => json!({ "shared": true, "revision": "" }),
         }
+        reply
     }
 
     fn resolve(&self, link: &LinkRequest) -> io::Result<PathBuf> {

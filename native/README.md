@@ -10,6 +10,14 @@ This 0.5.0 test build uses Rust for the desktop and audio engine. Keep 0.4.12 av
 
 The Linux build uses GTK 3 and AppIndicator for the tray, libxdo, libxkbcommon-x11, OpenGL/EGL, ALSA and ALSA plugins. The Debian installer declares these packages. Tray availability depends on the desktop environment. The app needs working graphics and audio drivers. No WebView2, WebKitGTK, Tauri or bundled Chromium is used for the desktop.
 
+### Windows compatibility and themes
+
+The Windows packages target 64-bit Windows 10 and 11 with an OpenGL 2.0 or newer graphics driver. Use x64 on Intel or AMD and ARM64 on Windows on Arm. Windows 7, 8.1 and 32-bit Windows are outside the supported targets.
+
+Under **Settings → Display and local time → Theme**, choose **System** to follow the desktop appearance, or **Dark** or **Light** to keep a fixed theme. The choice takes effect immediately and is saved in your profile and JSON backup. Profiles without a theme start in Dark. On Linux, System reads the GNOME color preference or GTK theme. If the desktop reports no appearance, the player falls back to Dark.
+
+A shared OBS dock follows the player on the next settings refresh. A separate dock saves its own choice and uses the browser's color preference for System.
+
 ### Dock and system tray
 
 Use the window's minimize button to keep it in the taskbar or dock. **Keep in tray** deliberately hides it on Windows and X11. To restore the window, use **Open Station Pilot** in the tray menu or launch the same app again. On Windows a left click on the tray icon also restores the window. **Quit Station Pilot** ends playback and disconnects the OBS dock.

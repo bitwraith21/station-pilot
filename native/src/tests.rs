@@ -13,6 +13,43 @@ fn temp() -> PathBuf {
     fs::create_dir(&dir).unwrap();
     dir
 }
+#[test]
+fn theme_survives_restart_backup_and_dock_sharing() {
+    let dir = temp();
+    let (db, mut profile) = Database::open(&dir).unwrap();
+    assert_eq!(profile.settings.theme, AppTheme::Dark);
+    profile.settings.theme = AppTheme::Light;
+    db.save(&profile).unwrap();
+    drop(db);
+    let (db, loaded) = Database::open(&dir).unwrap();
+    assert_eq!(loaded.settings.theme, AppTheme::Light);
+    let mut backup = loaded.backup();
+    assert_eq!(
+        legacy(&backup, &dir).unwrap().settings.theme,
+        AppTheme::Light
+    );
+    assert_eq!(
+        loaded.snapshot(&mut Default::default())["settings"]["theme"],
+        "light"
+    );
+    backup["native"]["settings"]["theme"] = json!("system");
+    let restored = legacy(&backup, &dir).unwrap();
+    assert_eq!(restored.settings.theme, AppTheme::System);
+    assert_eq!(
+        restored.snapshot(&mut Default::default())["settings"]["theme"],
+        "system"
+    );
+    backup["native"]["settings"]
+        .as_object_mut()
+        .unwrap()
+        .remove("theme");
+    assert_eq!(
+        legacy(&backup, &dir).unwrap().settings.theme,
+        AppTheme::Dark
+    );
+    drop(db);
+    fs::remove_dir_all(dir).unwrap();
+}
 fn pcm(value: f32) -> Arc<Stream> {
     let stream = Arc::new(Stream::default());
     {

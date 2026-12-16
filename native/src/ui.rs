@@ -1,57 +1,24 @@
+use crate::theme::{palette, Palette};
 use crate::{audio, dock::Command, media, model::*, studio::*};
 use chrono::Local;
 use eframe::egui::{Frame, *};
 use serde_json::json;
 use std::{collections::HashSet, fs, thread, time::Duration};
-const BASE: Color32 = Color32::from_rgb(14, 19, 23);
-const CARD: Color32 = Color32::from_rgb(23, 31, 36);
-const LINE: Color32 = Color32::from_rgb(46, 61, 68);
-const TEXT: Color32 = Color32::from_rgb(231, 240, 242);
-const MUTED: Color32 = Color32::from_rgb(151, 174, 183);
-const LIME: Color32 = Color32::from_rgb(192, 237, 134);
-const AMBER: Color32 = Color32::from_rgb(255, 183, 111);
-const RED: Color32 = Color32::from_rgb(255, 133, 115);
-fn accent(i: usize) -> Color32 {
-    [LIME, AMBER][i]
-}
-pub fn theme(ctx: &Context) {
-    let mut v = Visuals::dark();
-    v.panel_fill = BASE;
-    v.window_fill = CARD;
-    v.widgets.inactive.bg_fill = Color32::from_rgb(35, 47, 54);
-    v.widgets.inactive.weak_bg_fill = v.widgets.inactive.bg_fill;
-    v.widgets.inactive.fg_stroke.color = TEXT;
-    v.override_text_color = Some(TEXT);
-    v.selection.bg_fill = Color32::from_rgb(44, 80, 70);
-    v.selection.stroke = Stroke::new(1.5_f32, LIME);
-    v.extreme_bg_color = BASE;
-    v.window_stroke = Stroke::new(1.0_f32, LINE);
-    v.slider_trailing_fill = true;
-    ctx.set_visuals(v);
-    ctx.style_mut(|s| {
-        s.spacing.interact_size = vec2(30., 29.);
-        s.spacing.button_padding = vec2(9., 5.);
-        s.spacing.item_spacing = vec2(6., 6.);
-        s.spacing.slider_width = 140.;
-        s.text_styles
-            .insert(TextStyle::Body, FontId::proportional(14.));
-        s.text_styles
-            .insert(TextStyle::Button, FontId::proportional(14.));
-    });
-}
 fn btn(ui: &mut Ui, text: &str, color: Color32) -> bool {
-    ui.add(Button::new(RichText::new(text).color(BASE).strong()).fill(color))
+    let colors = palette(ui.ctx());
+    ui.add(Button::new(RichText::new(text).color(colors.on_accent).strong()).fill(color))
         .clicked()
 }
-fn card() -> Frame {
+fn card(colors: &Palette) -> Frame {
     Frame::new()
-        .fill(CARD)
+        .fill(colors.card)
         .inner_margin(10)
         .corner_radius(8)
-        .stroke(Stroke::new(1.0_f32, LINE))
+        .stroke(Stroke::new(1.0_f32, colors.line))
 }
 fn muted(ui: &mut Ui, s: impl Into<String>) {
-    ui.label(RichText::new(s).color(MUTED).size(12.));
+    let colors = palette(ui.ctx());
+    ui.label(RichText::new(s).color(colors.muted).size(12.));
 }
 fn small(ui: &mut Ui, s: &str) -> bool {
     ui.add(Button::new(RichText::new(s).size(12.)).min_size(vec2(25., 24.)))
@@ -77,21 +44,23 @@ fn line(ui: &mut Ui, text: &str, color: Color32, size: f32) -> Response {
         .on_hover_text(text)
 }
 fn support(ui: &mut Ui) {
-    if btn(ui, "Support me on Ko-fi", Color32::from_rgb(121, 173, 255)) {
+    let colors = palette(ui.ctx());
+    if btn(ui, "Support me on Ko-fi", colors.blue) {
         let _ = webbrowser::open("https://ko-fi.com/bitwraith21");
     }
 }
 impl Studio {
     fn header(&mut self, ui: &mut Ui) {
+        let colors = palette(ui.ctx());
         ui.horizontal(|ui| {
             let (r, _) = ui.allocate_exact_size(vec2(33., 33.), Sense::hover());
             let p = ui.painter();
-            p.rect_filled(r, 8., LIME);
+            p.rect_filled(r, 8., colors.green);
             for (i, h) in [7., 17., 11., 6.].iter().enumerate() {
                 let c = r.center() + vec2((i as f32 - 1.5) * 5., 0.);
                 p.line_segment(
                     [c - vec2(0., h * 0.5), c + vec2(0., h * 0.5)],
-                    Stroke::new(3.0_f32, BASE),
+                    Stroke::new(3.0_f32, colors.on_accent),
                 );
             }
             ui.label(RichText::new("Station Pilot").strong().size(22.));
@@ -127,11 +96,11 @@ impl Studio {
                     muted(ui, date(now, &self.data.settings))
                 }
                 let (label, color) = if self.output.is_none() {
-                    ("NO OUTPUT", RED)
+                    ("NO OUTPUT", colors.red)
                 } else if self.views.iter().any(|v| v.playing) {
-                    ("ON AIR", RED)
+                    ("ON AIR", colors.red)
                 } else {
-                    ("STANDBY", MUTED)
+                    ("STANDBY", colors.muted)
                 };
                 ui.colored_label(color, label);
             });
@@ -139,15 +108,16 @@ impl Studio {
         ui.add_space(3.);
     }
     fn scope(&mut self, ui: &mut Ui, i: usize) {
+        let colors = palette(ui.ctx());
         let (rect, r) =
             ui.allocate_exact_size(vec2(ui.available_width(), 34.), Sense::click_and_drag());
         let p = ui.painter_at(rect);
-        p.rect_filled(rect, 4., Color32::from_rgb(12, 17, 20));
+        p.rect_filled(rect, 4., colors.base);
         let c = rect.center();
-        let color = accent(i);
+        let color = colors.accent(i);
         p.line_segment(
             [rect.left_center(), rect.right_center()],
-            Stroke::new(1.0_f32, LINE),
+            Stroke::new(1.0_f32, colors.line),
         );
         p.text(
             rect.left_center() + vec2(9., 0.),
@@ -200,18 +170,19 @@ impl Studio {
         }
         p.line_segment(
             [pos2(c.x, rect.top()), pos2(c.x, rect.bottom())],
-            Stroke::new(1.5_f32, TEXT),
+            Stroke::new(1.5_f32, colors.text),
         );
     }
     fn disc(&mut self, ui: &mut Ui, i: usize) {
+        let colors = &crate::theme::DARK;
         let v = &mut self.views[i];
-        let color = accent(i);
+        let color = colors.accent(i);
         let (rect, r) = ui.allocate_exact_size(vec2(106., 106.), Sense::click_and_drag());
         let c = rect.center();
         let p = ui.painter();
-        p.circle_filled(c, 52., BASE);
+        p.circle_filled(c, 52., colors.base);
         for rad in (28..51).step_by(3) {
-            p.circle_stroke(c, rad as f32, Stroke::new(1.0_f32, LINE));
+            p.circle_stroke(c, rad as f32, Stroke::new(1.0_f32, colors.line));
         }
         p.circle_stroke(
             c,
@@ -251,7 +222,7 @@ impl Studio {
                 p.add(Shape::mesh(mesh));
             } else {
                 p.circle_filled(c, 22., color.gamma_multiply(0.66));
-                p.circle_stroke(c, 19., Stroke::new(1.0_f32, BASE));
+                p.circle_stroke(c, 19., Stroke::new(1.0_f32, colors.base));
             }
             let mark = Vec2::angled(ang - std::f32::consts::FRAC_PI_2);
             p.line_segment(
@@ -260,8 +231,8 @@ impl Studio {
             );
         };
         label(v.cover.as_ref(), v.pos, v.fade_opacity());
-        p.circle_filled(c, 5., BASE);
-        p.circle_filled(c, 2., TEXT);
+        p.circle_filled(c, 5., colors.base);
+        p.circle_filled(c, 2., colors.text);
         if v.ready && r.is_pointer_button_down_on() {
             if let Some(point) = r.interact_pointer_pos() {
                 let a = (point - c).angle();
@@ -281,8 +252,9 @@ impl Studio {
         r.on_hover_text("Drag around the platter to scratch. Drop a track to cue.");
     }
     fn deck(&mut self, ui: &mut Ui, i: usize) {
-        let color = accent(i);
-        let outer = card().show(ui, |ui| {
+        let colors = palette(ui.ctx());
+        let color = colors.accent(i);
+        let outer = card(colors).show(ui, |ui| {
             ui.set_min_size(vec2(ui.available_width(), 178.));
             ui.horizontal(|ui| {
                 ui.label(
@@ -321,7 +293,11 @@ impl Studio {
                         Button::new("").small().min_size(vec2(27., 21.)),
                     );
                     let center = eject.rect.center();
-                    let ink = if eject.enabled() { color } else { LINE };
+                    let ink = if eject.enabled() {
+                        color
+                    } else {
+                        colors.outline
+                    };
                     let p = ui.painter();
                     p.add(Shape::convex_polygon(
                         vec![
@@ -359,7 +335,7 @@ impl Studio {
                     line(
                         ui,
                         t.map(|v| v.title.as_str()).unwrap_or("Drop a track"),
-                        TEXT.gamma_multiply(opacity),
+                        colors.text.gamma_multiply(opacity),
                         20.,
                     );
                     line(
@@ -371,7 +347,7 @@ impl Studio {
                             } else {
                                 "—"
                             }),
-                        MUTED.gamma_multiply(opacity),
+                        colors.muted.gamma_multiply(opacity),
                         14.,
                     );
                     ui.add_space(4.);
@@ -403,7 +379,7 @@ impl Studio {
             let a = rect.left_bottom();
             let b = rect.right_bottom();
             ui.painter()
-                .line_segment([a, b], Stroke::new(3.0_f32, LINE));
+                .line_segment([a, b], Stroke::new(3.0_f32, colors.line));
             ui.painter()
                 .line_segment([a, a.lerp(b, fade.level)], Stroke::new(3.0_f32, color));
         }
@@ -417,7 +393,8 @@ impl Studio {
         }
     }
     fn meter(&mut self, ui: &mut Ui) {
-        card().show(ui, |ui| {
+        let colors = palette(ui.ctx());
+        card(colors).show(ui, |ui| {
             ui.set_min_size(vec2(ui.available_width(), 178.));
             ui.horizontal(|ui| {
                 ui.strong("Program");
@@ -436,7 +413,7 @@ impl Studio {
                     Align2::LEFT_CENTER,
                     ["L", "R", "LIM"][i],
                     f.clone(),
-                    MUTED,
+                    colors.muted,
                 );
                 let db = if i == 2 {
                     -20. * (1. - self.peaks[i]).max(1e-4).log10()
@@ -448,11 +425,11 @@ impl Studio {
                 for j in 0..30 {
                     let x = j as f32 / 30.;
                     let color = if x >= amount {
-                        LINE
+                        colors.line
                     } else if i == 2 || x > 0.92 {
-                        AMBER
+                        colors.amber
                     } else {
-                        LIME
+                        colors.green
                     };
                     p.rect_filled(
                         Rect::from_min_size(
@@ -468,7 +445,7 @@ impl Studio {
                     Align2::RIGHT_CENTER,
                     format!("{db:.1}"),
                     f,
-                    MUTED,
+                    colors.muted,
                 );
             }
             ui.add_space(3.);
@@ -478,7 +455,7 @@ impl Studio {
                 slider(ui, &mut self.data.settings.gain, 0., 100., 1., "%");
             });
             ui.horizontal(|ui| {
-                ui.colored_label(LIME, "A");
+                ui.colored_label(colors.green, "A");
                 ui.spacing_mut().slider_width = ui.available_width() - 34.;
                 if ui
                     .add(Slider::new(&mut self.balance, -1.0..=1.0).show_value(false))
@@ -486,11 +463,12 @@ impl Studio {
                 {
                     self.balance = 0.
                 }
-                ui.colored_label(AMBER, "B");
+                ui.colored_label(colors.amber, "B");
             });
         });
     }
     fn console(&mut self, ui: &mut Ui) {
+        let colors = palette(ui.ctx());
         if self.data.settings.show_waveforms {
             self.scope(ui, 0);
             self.scope(ui, 1);
@@ -509,7 +487,7 @@ impl Studio {
                 self.deck(ui, 1)
             });
         });
-        card().show(ui, |ui| {
+        card(colors).show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
                 for i in 0..2 {
@@ -527,10 +505,10 @@ impl Studio {
                                             "Play"
                                         }
                                     ))
-                                    .color(BASE)
+                                    .color(colors.on_accent)
                                     .strong(),
                                 )
-                                .fill(accent(i)),
+                                .fill(colors.accent(i)),
                             )
                             .clicked()
                         {
@@ -576,7 +554,7 @@ impl Studio {
             ui.horizontal_wrapped(|ui| {
                 for i in 0..2 {
                     ui.push_id(("pitch", i), |ui| {
-                        ui.colored_label(accent(i), letter(i));
+                        ui.colored_label(colors.accent(i), letter(i));
                         let v = &mut self.views[i];
                         muted(ui, "Pitch");
                         let mut pct = if v.track.is_none() {
@@ -603,7 +581,8 @@ impl Studio {
     }
 
     fn queue(&mut self, ui: &mut Ui, drag_pos: Pos2) {
-        let outer = card().show(ui, |ui| {
+        let colors = palette(ui.ctx());
+        let outer = card(colors).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
             ui.horizontal(|ui| {
                 ui.heading("Playout queue");
@@ -668,7 +647,7 @@ impl Studio {
                             ui.allocate_exact_size(vec2(ui.available_width(), 41.), Sense::hover());
                         let r = ui.interact(rect, ui.id().with(("q", n)), Sense::click_and_drag());
                         let p = ui.painter_at(rect);
-                        row_bg(&p, rect, selected, r.hovered());
+                        row_bg(colors, &p, rect, selected, r.hovered());
                         let time = starts[n]
                             .and_then(chrono::DateTime::from_timestamp_millis)
                             .map(|t| clock(t.with_timezone(&Local), &self.data.settings))
@@ -679,7 +658,7 @@ impl Studio {
                                 Align2::LEFT_CENTER,
                                 "STOP   /   RE-CUE NEXT",
                                 FontId::monospace(13.),
-                                AMBER,
+                                colors.amber,
                             );
                         }
                         if let Some(t) = t {
@@ -689,16 +668,20 @@ impl Studio {
                                     Align2::CENTER_CENTER,
                                     letter(1 - program),
                                     FontId::monospace(13.),
-                                    if selected { BASE } else { accent(1 - program) },
+                                    if selected {
+                                        colors.on_accent
+                                    } else {
+                                        colors.accent(1 - program)
+                                    },
                                 );
                             }
-                            row_text(&p, rect, t, 169.);
+                            row_text(colors, &p, rect, t, 169.);
                             p.text(
                                 rect.right_center() - vec2(124., 0.),
                                 Align2::RIGHT_CENTER,
                                 tc(t.duration),
                                 FontId::monospace(12.),
-                                MUTED,
+                                colors.muted,
                             );
                         }
                         let anchor = rect.right_center() - vec2(26., 0.);
@@ -715,7 +698,7 @@ impl Studio {
                                 Align2::RIGHT_CENTER,
                                 label,
                                 FontId::monospace(11.),
-                                MUTED,
+                                colors.muted,
                             );
                         }
                         p.text(
@@ -723,7 +706,7 @@ impl Studio {
                             Align2::RIGHT_CENTER,
                             time,
                             FontId::monospace(12.),
-                            if n == 0 { LIME } else { MUTED },
+                            if n == 0 { colors.green } else { colors.muted },
                         );
                         if r.clicked() {
                             if ui.input(|i| i.modifiers.shift) {
@@ -798,7 +781,7 @@ impl Studio {
                             Align2::CENTER_CENTER,
                             "×",
                             FontId::proportional(18.),
-                            MUTED,
+                            colors.muted,
                         );
                         if ui
                             .interact(x, ui.id().with(("del", n)), Sense::click())
@@ -870,7 +853,8 @@ impl Studio {
         self.selected.clear();
     }
     fn library(&mut self, ui: &mut Ui) {
-        card().show(ui, |ui| {
+        let colors = palette(ui.ctx());
+        card(colors).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
             ui.horizontal_wrapped(|ui| {
                 for (i, name) in ["Library", "Folders", "Categories", "Schedule", "History"]
@@ -910,7 +894,7 @@ impl Studio {
             if self.tab == 3 {
                 ui.horizontal(|ui| {
                     ui.checkbox(&mut self.data.settings.scheduler, "Scheduler enabled");
-                    if btn(ui, "+ Add event", LIME) {
+                    if btn(ui, "+ Add event", colors.green) {
                         self.event = crate::model::Event {
                             date: Local::now().date_naive().to_string(),
                             time: "12:00".into(),
@@ -941,7 +925,7 @@ impl Studio {
                                 remove = Some(i)
                             }
                             if let Some(t) = self.data.tracks.get(&e.track) {
-                                line(ui, &t.title, TEXT, 14.);
+                                line(ui, &t.title, colors.text, 14.);
                             }
                         });
                     }
@@ -973,7 +957,7 @@ impl Studio {
                                 self.relocate(folder.clone(), new);
                             }
                         }
-                        line(ui, &folder.display().to_string(), MUTED, 13.);
+                        line(ui, &folder.display().to_string(), colors.muted, 13.);
                     }
                 });
                 let dirs = if let Some(folder) = &self.folder {
@@ -1050,7 +1034,7 @@ impl Studio {
                         .hint_text("Search title, artist or category")
                         .desired_width((ui.available_width() - 214.).max(85.)),
                 );
-                if btn(ui, "Link audio", LIME) {
+                if btn(ui, "Link audio", colors.green) {
                     self.link(crate::pick(false), Target::Library)
                 }
                 if ui.button("Link folder").clicked() {
@@ -1116,14 +1100,14 @@ impl Studio {
                             .interact(rect, ui.id().with(("t", &id)), Sense::click_and_drag())
                             .on_hover_text(t.path.display().to_string());
                         let p = ui.painter_at(rect);
-                        row_bg(&p, rect, selected, r.hovered());
-                        row_text(&p, rect, t, 171.);
+                        row_bg(colors, &p, rect, selected, r.hovered());
+                        row_text(colors, &p, rect, t, 171.);
                         p.text(
                             rect.right_center() - vec2(43., 0.),
                             Align2::RIGHT_CENTER,
                             tc(t.duration),
                             FontId::monospace(13.),
-                            MUTED,
+                            colors.muted,
                         );
                         p.with_clip_rect(Rect::from_min_max(
                             rect.right_center() - vec2(168., 17.),
@@ -1134,19 +1118,19 @@ impl Studio {
                             Align2::LEFT_CENTER,
                             &t.category,
                             FontId::proportional(12.),
-                            LIME,
+                            colors.green,
                         );
                         let add = Rect::from_center_size(
                             rect.right_center() - vec2(17., 0.),
                             vec2(31., 27.),
                         );
-                        p.rect_filled(add, 5., LINE);
+                        p.rect_filled(add, 5., colors.button);
                         p.text(
                             add.center(),
                             Align2::CENTER_CENTER,
                             "+",
                             FontId::proportional(19.),
-                            TEXT,
+                            colors.text,
                         );
                         if r.double_clicked()
                             || ui
@@ -1252,6 +1236,12 @@ impl Studio {
     fn settings(&mut self, ui: &mut Ui) {
         ui.strong("Display and local time");
         let s = &mut self.data.settings;
+        ui.horizontal(|ui| {
+            ui.label("Theme");
+            ui.selectable_value(&mut s.theme, AppTheme::Dark, "Dark");
+            ui.selectable_value(&mut s.theme, AppTheme::Light, "Light");
+            ui.selectable_value(&mut s.theme, AppTheme::System, "System");
+        });
         ui.horizontal_wrapped(|ui| {
             #[cfg(not(target_os = "macos"))]
             ui.checkbox(
@@ -1543,6 +1533,7 @@ impl Studio {
         }
     }
     fn output_settings(&mut self, ui: &mut Ui) {
+        let colors = palette(ui.ctx());
         ui.label("Audio output device");
         ComboBox::from_id_salt("device")
             .selected_text(if self.device.is_empty() {
@@ -1579,10 +1570,11 @@ impl Studio {
         );
         if let Some(o) = &self.output {
             ui.label(
-                RichText::new(format!("Connected  •  {}  •  {} Hz", o.name, o.rate)).color(LIME),
+                RichText::new(format!("Connected  •  {}  •  {} Hz", o.name, o.rate))
+                    .color(colors.green),
             );
         } else {
-            ui.colored_label(AMBER, "No audio output connected");
+            ui.colored_label(colors.amber, "No audio output connected");
         }
         ui.horizontal(|ui| {
             ui.label("Channels");
@@ -1596,6 +1588,7 @@ impl Studio {
         });
     }
     fn dialog_body(&mut self, ctx: &Context, ui: &mut Ui, panel: Panel) {
+        let colors = palette(ui.ctx());
         match panel {
             Panel::Settings => self.settings(ui),
             Panel::Processor => self.processor(ui),
@@ -1607,7 +1600,7 @@ impl Studio {
                         .hint_text("Category name"),
                 );
                 let cat = self.new_cat.trim().to_string();
-                if !cat.is_empty() && btn(ui, "Create", LIME) {
+                if !cat.is_empty() && btn(ui, "Create", colors.green) {
                     self.data.categories.insert(cat.clone());
                     self.assign(&self.selection(""), &cat);
                     self.category = cat;
@@ -1649,7 +1642,7 @@ impl Studio {
                         }
                     }
                 }
-                if btn(ui, "Save track", LIME) {
+                if btn(ui, "Save track", colors.green) {
                     self.data
                         .tracks
                         .insert(self.edit.id.clone(), self.edit.clone());
@@ -1700,15 +1693,15 @@ impl Studio {
                                 line(
                                     &mut cols[0],
                                     &t.path.file_name().unwrap_or_default().to_string_lossy(),
-                                    MUTED,
+                                    colors.muted,
                                     13.,
                                 );
-                                line(&mut cols[1], title, TEXT, 14.);
-                                line(&mut cols[2], artist, TEXT, 14.);
+                                line(&mut cols[1], title, colors.text, 14.);
+                                line(&mut cols[2], artist, colors.text, 14.);
                             });
                         }
                     });
-                if btn(ui, "Link all tracks", LIME) {
+                if btn(ui, "Link all tracks", colors.green) {
                     let preview = self.preview.take().unwrap();
                     self.accept(preview);
                     self.panel = Panel::None;
@@ -1716,17 +1709,17 @@ impl Studio {
             }
             Panel::Eject(i, _) => {
                 let track = self.views[i].track.as_ref().unwrap();
-                ui.colored_label(AMBER, format!("Deck {} is playing", letter(i)));
+                ui.colored_label(colors.amber, format!("Deck {} is playing", letter(i)));
                 ui.strong(&track.title);
                 ui.label("Ejecting will cut this track off immediately and may cause dead air.");
-                if btn(ui, "Stop and eject", RED) {
+                if btn(ui, "Stop and eject", colors.red) {
                     self.eject(i);
                     self.panel = Panel::None;
                 }
             }
             Panel::Remove => {
                 ui.label(format!("Remove {} links and their scheduled and queued entries? Original audio files stay on disk.",self.pending_remove.len()));
-                if btn(ui, "Remove links", RED) {
+                if btn(ui, "Remove links", colors.red) {
                     let remove: HashSet<_> = self.pending_remove.drain(..).collect();
                     self.data.tracks.retain(|k, _| !remove.contains(k));
                     self.data.queue.retain(|k| !remove.contains(k));
@@ -1772,7 +1765,7 @@ impl Studio {
                         }
                     });
                 if let Some(t) = self.data.tracks.get(&self.event.track) {
-                    line(ui, &t.title, LIME, 16.);
+                    line(ui, &t.title, colors.green, 16.);
                 }
                 ComboBox::from_label("Repeat")
                     .selected_text(REPEATS[self.event.repeat])
@@ -1856,7 +1849,11 @@ impl Studio {
                             line(
                                 ui,
                                 &t.path.display().to_string(),
-                                if missing.contains(&t.id) { RED } else { MUTED },
+                                if missing.contains(&t.id) {
+                                    colors.red
+                                } else {
+                                    colors.muted
+                                },
                                 13.,
                             );
                         }
@@ -1891,7 +1888,7 @@ impl Studio {
             Panel::Close => {
                 ui.label("Quitting stops both decks and disconnects OBS.");
                 ui.horizontal(|ui| {
-                    if self.tray.is_some() && btn(ui, "Keep in tray", LIME) {
+                    if self.tray.is_some() && btn(ui, "Keep in tray", colors.green) {
                         self.hide(ctx)
                     }
                     if ui.button("Quit").clicked() {
@@ -1903,6 +1900,7 @@ impl Studio {
         }
     }
     fn dialog(&mut self, ctx: &Context) {
+        let colors = palette(ctx);
         let panel = self.panel.clone();
         if panel == Panel::None {
             return;
@@ -1930,7 +1928,7 @@ impl Studio {
             Panel::None => return,
         };
         let result = Modal::new(Id::new(name))
-            .frame(card().inner_margin(18))
+            .frame(card(colors).inner_margin(18))
             .show(ctx, |ui| {
                 ui.set_width(if panel == Panel::Import { 760. } else { 515. });
                 ui.horizontal(|ui| {
@@ -1938,7 +1936,7 @@ impl Studio {
                         let (r, _) = ui.allocate_exact_size(vec2(24., 22.), Sense::hover());
                         ui.painter().add(Shape::convex_polygon(
                             vec![r.center_top(), r.right_bottom(), r.left_bottom()],
-                            AMBER,
+                            colors.amber,
                             Stroke::NONE,
                         ));
                         ui.painter().text(
@@ -1946,7 +1944,7 @@ impl Studio {
                             Align2::CENTER_CENTER,
                             "!",
                             FontId::proportional(16.),
-                            BASE,
+                            colors.on_accent,
                         );
                     }
                     ui.heading(name);
@@ -1976,7 +1974,7 @@ impl Studio {
                     {
                         self.panel = Panel::None
                     }
-                    line(ui, &self.status, MUTED, 13.);
+                    line(ui, &self.status, colors.muted, 13.);
                 });
             });
         if result.should_close() {
@@ -2054,6 +2052,7 @@ impl Studio {
         }
     }
     fn drops(&mut self, ctx: &Context, pos: Pos2) {
+        let colors = palette(ctx);
         let (now, external, files) = ctx.input(|i| {
             (
                 i.time,
@@ -2093,8 +2092,8 @@ impl Studio {
             Target::Deck(i)
         } else if queue {
             if let Some((index, line)) = insert {
-                p.rect_filled(line, 1., LIME);
-                p.circle_filled(line.left_center(), 4., LIME);
+                p.rect_filled(line, 1., colors.green);
+                p.circle_filled(line.left_center(), 4., colors.green);
                 Target::Queue(index)
             } else {
                 // Resolve the end when asynchronous file imports actually finish.
@@ -2118,7 +2117,7 @@ impl Studio {
                 Target::Queue(_) => "Add to end".into(),
             };
             let rect = Rect::from_min_size(pos + vec2(12., 16.), vec2(212., 30.));
-            p.rect_filled(rect, 5., LIME);
+            p.rect_filled(rect, 5., colors.green);
             p.text(
                 rect.center(),
                 Align2::CENTER_CENTER,
@@ -2128,7 +2127,7 @@ impl Studio {
                     label
                 },
                 FontId::proportional(14.),
-                BASE,
+                colors.on_accent,
             );
         }
         if self.dragging.is_some() {
@@ -2145,6 +2144,8 @@ impl Studio {
 }
 impl eframe::App for Studio {
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
+        let colors = palette(ctx);
+        self.dock.set_light_theme(ctx.theme() == Theme::Light);
         self.tray_events(ctx);
         self.tick(ctx);
         let busy = self.views.iter().any(|v| v.playing || v.angle.is_some());
@@ -2175,7 +2176,7 @@ impl eframe::App for Studio {
         });
         let prior = self.data.settings.clone();
         TopBottomPanel::bottom("status")
-            .frame(Frame::new().inner_margin(8).fill(BASE))
+            .frame(Frame::new().inner_margin(8).fill(colors.base))
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -2191,7 +2192,11 @@ impl eframe::App for Studio {
                             line(
                                 ui,
                                 &self.status,
-                                if self.output.is_none() { RED } else { MUTED },
+                                if self.output.is_none() {
+                                    colors.red
+                                } else {
+                                    colors.muted
+                                },
                                 13.,
                             );
                         });
@@ -2199,7 +2204,7 @@ impl eframe::App for Studio {
                 });
             });
         CentralPanel::default()
-            .frame(Frame::new().inner_margin(12).fill(BASE))
+            .frame(Frame::new().inner_margin(12).fill(colors.base))
             .show(ctx, |ui| {
                 self.header(ui);
                 ScrollArea::vertical()
@@ -2239,7 +2244,7 @@ impl eframe::App for Studio {
                 .anchor(Align2::RIGHT_BOTTOM, vec2(-18., -46.))
                 .order(Order::Foreground)
                 .show(ctx, |ui| {
-                    card().show(ui, |ui| {
+                    card(colors).show(ui, |ui| {
                         ui.set_max_width(360.);
                         ui.horizontal_wrapped(|ui| {
                             if small(ui, "×") {
@@ -2254,7 +2259,7 @@ impl eframe::App for Studio {
             Area::new(Id::new("ko-fi"))
                 .anchor(Align2::LEFT_BOTTOM, vec2(16., -40.))
                 .show(ctx, |ui| {
-                    card().show(ui, |ui| {
+                    card(colors).show(ui, |ui| {
                         ui.horizontal(|ui| {
                             support(ui);
                             if small(ui, "×") {
@@ -2263,6 +2268,9 @@ impl eframe::App for Studio {
                         });
                     });
                 });
+        }
+        if self.data.settings.theme != prior.theme {
+            crate::theme::apply(ctx, self.data.settings.theme);
         }
         if self.data.settings != prior {
             self.dirty = true;
@@ -2306,42 +2314,46 @@ fn drop_position() -> Option<Pos2> {
     #[cfg(not(target_os = "linux"))]
     None
 }
-fn row_bg(p: &Painter, r: Rect, selected: bool, hover: bool) {
+fn row_bg(colors: &Palette, p: &Painter, r: Rect, selected: bool, hover: bool) {
     p.rect_filled(
         r,
         4.,
         if selected {
-            Color32::from_rgb(40, 70, 62)
+            colors.selected
         } else if hover {
-            LINE
+            colors.hover
         } else {
-            CARD
+            colors.card
         },
     );
     p.line_segment(
         [r.left_bottom(), r.right_bottom()],
-        Stroke::new(1.0_f32, LINE),
+        Stroke::new(1.0_f32, colors.line),
     );
     p.rect_filled(
         Rect::from_center_size(r.left_center() + vec2(12., 0.), vec2(13., 13.)),
         3.,
-        if selected { LIME } else { LINE },
+        if selected {
+            colors.green
+        } else {
+            colors.outline
+        },
     );
 }
-fn row_text(p: &Painter, r: Rect, t: &Track, right: f32) {
+fn row_text(colors: &Palette, p: &Painter, r: Rect, t: &Track, right: f32) {
     let p = p.with_clip_rect(Rect::from_min_max(r.min, r.max - vec2(right, 0.)));
     p.text(
         r.min + vec2(27., 3.),
         Align2::LEFT_TOP,
         &t.title,
         FontId::proportional(14.5),
-        TEXT,
+        colors.text,
     );
     p.text(
         r.min + vec2(27., 22.),
         Align2::LEFT_TOP,
         &t.artist,
         FontId::proportional(12.5),
-        MUTED,
+        colors.muted,
     );
 }

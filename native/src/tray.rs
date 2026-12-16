@@ -92,12 +92,14 @@ impl Tray {
         #[cfg(target_os = "linux")]
         {
             let (ready, started) = std::sync::mpsc::sync_channel(1);
+            let theme_ctx = ctx.clone();
             let worker = std::thread::Builder::new()
                 .name("station-tray".into())
                 .spawn(move || {
                     if gtk::init().is_err() {
                         return;
                     }
+                    crate::theme::watch_linux(theme_ctx);
                     let Some(_icon) = build_icon() else {
                         return;
                     };

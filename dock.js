@@ -2,6 +2,7 @@
 
 const dockPath = /^\/dock\/[0-9a-f]{32}\/$/.test(location.pathname) ? location.pathname : "";
 let dockShared = false;
+let dockDesktopTheme;
 let dockRevision = "";
 let dockSyncTimer;
 let dockDesktopStatus;
@@ -186,6 +187,7 @@ async function initializeDock() {
   if (!dockPath) return null;
   const profile = await dockFetch("profile");
   dockShared = profile.shared;
+  dockDesktopTheme = profile.desktopTheme;
   dockRevision = profile.revision;
   return profile.snapshot || null;
 }
@@ -209,6 +211,10 @@ function bindDockView() {
       if (profile.shared !== dockShared) {
         location.reload();
         return;
+      }
+      if (dockDesktopTheme !== profile.desktopTheme) {
+        dockDesktopTheme = profile.desktopTheme;
+        applyDisplayTheme();
       }
       if (profile.snapshot) {
         applyDockProfile(profile.snapshot);

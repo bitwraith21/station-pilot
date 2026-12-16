@@ -25,6 +25,7 @@ fn pick(folder: bool) -> Vec<PathBuf> {
     }
 }
 mod studio;
+mod theme;
 mod tray;
 mod ui;
 use std::fs;
@@ -99,7 +100,7 @@ fn run() -> Result<(), String> {
         Box::new(move |cc| {
             ready.set(true);
             let saved = mode.ready(&dir, &db, &mut profile);
-            ui::theme(&cc.egui_ctx);
+            theme::install(&cc.egui_ctx, profile.settings.theme);
             let tray = tray::Tray::start(&cc.egui_ctx);
             let mut app = studio::Studio::new(db, profile, tray, dir);
             if mode == graphics::Mode::Recover {

@@ -5,7 +5,7 @@ const initialState = {
   queue: [], events: [],
   settings: { auto: true, scheduler: false, output: "stereo", sinkId: "", gain: 65, fade: 2, queueHold: 1.5, rotation: false,
     keyLock: true, artwork: true, rotateArtwork: true, checkUpdates: false, showWaveforms: true,
-    dateFormat: "system", timeFormat: "system", showClockDate: false,
+    theme: "dark", dateFormat: "system", timeFormat: "system", showClockDate: false,
     processor: PROCESSOR_DEFAULTS, limiter: LIMITER_DEFAULTS }
 };
 const tracks = new Map();
@@ -1673,7 +1673,16 @@ function bindClockControls() {
   }
 }
 
+const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+function applyDisplayTheme() {
+  const choice = state.settings.theme;
+  const system = dockShared && dockDesktopTheme ? dockDesktopTheme : (systemDark.matches ? "dark" : "light");
+  document.documentElement.dataset.theme = choice === "system" ? system : choice;
+}
+
 function syncSettingsControls() {
+  applyDisplayTheme();
+  $("display-theme").value = state.settings.theme;
   syncClockControls();
   $("show-waveforms").checked = state.settings.showWaveforms;
   $("queue-hold").value = state.settings.queueHold;
@@ -1717,6 +1726,8 @@ function readSettingsBackup(backup) {
       settings[name] = check(value, validToggle, name);
     }
   }
+  settings.theme = check(source?.theme ?? initialState.settings.theme,
+    value => ["dark", "light", "system"].includes(value), "theme");
   settings.dateFormat = check(source?.dateFormat ?? initialState.settings.dateFormat,
     value => ["system", "dmy", "mdy", "iso"].includes(value), "date format");
   settings.timeFormat = check(source?.timeFormat ?? initialState.settings.timeFormat,
@@ -1885,6 +1896,15 @@ function bind() {
   syncSettingsControls();
   bindClockControls();
   bindHardwareAcceleration();
+  const theme = $("display-theme");
+  theme.disabled = dockShared;
+  systemDark.addEventListener("change", applyDisplayTheme);
+  theme.addEventListener("change", () => {
+    state.settings.theme = theme.value;
+    applyDisplayTheme();
+    save();
+    publishDockLibrary();
+  });
   const hold = $("queue-hold");
   hold.disabled = dockShared;
   hold.addEventListener("input", () => {

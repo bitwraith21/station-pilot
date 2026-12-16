@@ -10,6 +10,33 @@
   --warm: #f1bb80;
   font: 14px/1.45 "Segoe UI", system-ui, sans-serif;
 }
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ebf1f3;
+  --surface: #fff;
+  --raised: #e5edf1;
+  --line: #bacbd2;
+  --text: #112229;
+  --muted: #3d535e;
+  --lime: #0a6240;
+  --warm: #904007;
+}
+:root[data-theme="light"] button.primary,
+:root[data-theme="light"] .button-link:not(.kofi-link) { color: white; }
+:root[data-theme="light"] button.primary:hover:enabled { background: #064a30; }
+:root[data-theme="light"] .mark i { background: white; }
+:root[data-theme="light"] .program { background: radial-gradient(ellipse at 0 0, #e3f4e7, white 75%); }
+:root[data-theme="light"] .queue tr[data-marker] td { background: #fff0d9; }
+:root[data-theme="light"] thead { background: var(--raised); }
+:root[data-theme="light"] :is(th, td) { border-bottom-color: var(--line); }
+:root[data-theme="light"] tr:hover td,
+:root[data-theme="light"] dialog option:is(:hover, :focus-visible) { background: #d7e4ea; }
+:root[data-theme="light"] tr:has(.selection-cell input:checked) td { background: #cfebdc; }
+:root[data-theme="light"] :is(#message, #settings-feedback)[data-error=true] { color: #a22029; }
+:root[data-theme="light"] .meter::after { background: var(--line); }
+/* Waveforms and vinyl stay dark in both themes. */
+.waveforms, .platter { --lime: #c6ee92; --warm: #f1bb80; }
+input::placeholder { color: var(--muted); opacity: 1; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; min-width: 320px; background: var(--bg); color: var(--text); }
