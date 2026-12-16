@@ -18,6 +18,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - runner: ubuntu-22.04
+            platform: Linux-x64
+          - runner: macos-15-intel
+            platform: macOS-x64
           - runner: macos-26
             platform: macOS-arm64
     runs-on: ${{ matrix.runner }}

@@ -6,7 +6,8 @@ This 0.5.0 test build uses Rust for the desktop and audio engine. Keep 0.4.12 av
 
 - On Windows, choose Station-Pilot-0.5.0-Windows-arm64.msi for Snapdragon or Station-Pilot-0.5.0-Windows-x64.msi for Intel and AMD PCs. Use one architecture per installation. The per-user installer includes an optional launch checkbox. For unattended setup, use `msiexec /i Station-Pilot-0.5.0-Windows-arm64.msi /qn /norestart` or substitute the x64 filename.
 - On Ubuntu 22.04 or a compatible Linux desktop, check `dpkg --print-architecture`. For arm64 run `sudo apt install ./station-pilot_0.5.0_arm64.deb`. For amd64 use `sudo apt install ./station-pilot_0.5.0_amd64.deb`. Alternatively, mark the matching Linux-arm64 or Linux-x64 AppImage executable and launch it with the same system libraries. Use `--appimage-extract-and-run` if FUSE is unavailable. A 32-bit ARM installation cannot run the ARM64 build.
-- On macOS or Linux, from the extracted source root run `sh native/install.sh`. This builds on the current machine and needs internet for missing tools and packages. The macOS path creates a local ad-hoc signed app in ~/Applications. It has not been compiled on a Mac here.
+- On macOS, use **macOS-arm64.dmg** for Apple Silicon or **macOS-x64.dmg** for Intel. Open the image and drag Station Pilot to Applications. The app is ad hoc signed for testing and has not been notarized.
+- To install from source on macOS or Linux, run `sh native/install.sh` from the extracted source root. This builds on the current machine and needs internet for missing tools and packages. The macOS path creates the app in ~/Applications.
 
 The Linux build uses GTK 3 and AppIndicator for the tray, libxdo, libxkbcommon-x11, OpenGL/EGL, ALSA and ALSA plugins. The Debian installer declares these packages. Tray availability depends on the desktop environment. The app needs working graphics and audio drivers. No WebView2, WebKitGTK, Tauri or bundled Chromium is used for the desktop.
 
@@ -32,7 +33,7 @@ Quit before upgrading. Uninstall the MSI in Windows Settings or run `sudo apt re
 
 On a Mac with Xcode Command Line Tools and stable Rust, run `sh native/build-macos.sh` from the source root. The script uses a temporary app bundle and leaves your installed copy and profile alone. It writes a DMG, an app ZIP and SHA-256 checksums to `native/dist`. Use `sh native/build-macos.sh /path/to/output` to select a different folder.
 
-The **Station Pilot Unix packages** GitHub Actions workflow runs the same script on Apple Silicon and Intel. After this workflow is pushed, run it manually or push a matching release tag. Download the **Station-Pilot-macOS-arm64** or **Station-Pilot-macOS-x64** artifact and extract it. The workflow verifies the mounted image, app signature, executable and Applications shortcut. It does not publish a GitHub release.
+The **Station Pilot Unix packages** GitHub Actions workflow runs the same script on Apple Silicon and Intel. Run it manually on a branch containing this workflow or push a matching release tag. Download the **Station-Pilot-macOS-arm64** or **Station-Pilot-macOS-x64** artifact and extract it. The workflow verifies the mounted image, app signature, executable and Applications shortcut. It does not publish a GitHub release.
 
 Open the DMG and drag **Station Pilot** to **Applications**. Quit the old app before replacing it. A copy previously installed with `native/install.sh` lives in `~/Applications`. Use that folder instead if you want to replace that copy. The build uses an ad hoc signature for testing. Public distribution still needs Apple Developer ID signing and notarization.
 
@@ -114,5 +115,5 @@ export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-L native=$libs -L nati
 bash native/build-linux.sh
 ```
 
-Playback targets local MP3, PCM WAV, FLAC, Ogg Vorbis, AAC/M4A, ALAC and AIFF sources supported by the decoder. WMA and Opus are not included. Only WAV and FLAC received playback checks here. Linux uses ALSA devices and system plugins for PulseAudio or PipeWire. A physical Mint system, HDMI routing, sustained unattended operation, a live OBS session, macOS and live application upgrades still need validation.
+Playback targets local MP3, PCM WAV, FLAC, Ogg Vorbis, AAC/M4A, ALAC and AIFF sources supported by the decoder. WMA and Opus are not included. Only WAV and FLAC received playback checks here. Linux uses ALSA devices and system plugins for PulseAudio or PipeWire. A physical Mint system, HDMI routing, sustained unattended operation, a live OBS session, macOS desktop playback and live application upgrades still need validation.
 
