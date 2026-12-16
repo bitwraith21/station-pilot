@@ -28,6 +28,14 @@ Station Pilot uses X11 or XWayland when available for reliable hiding and restor
 
 Quit before upgrading. Uninstall the MSI in Windows Settings or run `sudo apt remove station-pilot-native` for the DEB. Both retain your profile. Remove an AppImage by deleting that executable. For a source install, run `sh native/install.sh --uninstall` and select whether to retain the profile.
 
+## Build a macOS disk image
+
+On a Mac with Xcode Command Line Tools and stable Rust, run `sh native/build-macos.sh` from the source root. The script uses a temporary app bundle and leaves your installed copy and profile alone. It writes a DMG, an app ZIP and SHA-256 checksums to `native/dist`. Use `sh native/build-macos.sh /path/to/output` to select a different folder.
+
+The **Station Pilot Unix packages** GitHub Actions workflow runs the same script on Apple Silicon and Intel. After this workflow is pushed, run it manually or push a matching release tag. Download the **Station-Pilot-macOS-arm64** or **Station-Pilot-macOS-x64** artifact and extract it. The workflow verifies the mounted image, app signature, executable and Applications shortcut. It does not publish a GitHub release.
+
+Open the DMG and drag **Station Pilot** to **Applications**. Quit the old app before replacing it. A copy previously installed with `native/install.sh` lives in `~/Applications`. Use that folder instead if you want to replace that copy. The build uses an ad hoc signature for testing. Public distribution still needs Apple Developer ID signing and notarization.
+
 ## Graphics recovery
 
 The native display needs OpenGL 2.0 or newer, including in software mode. On Windows and Linux, clearing **Prefer hardware acceleration** requests software rendering at the next start. If the software renderer fails to initialize, the app retries once with automatic graphics. If the driver exits abruptly, open the app again. A successful recovery restores the graphics preference. The library and queue stay in place.
